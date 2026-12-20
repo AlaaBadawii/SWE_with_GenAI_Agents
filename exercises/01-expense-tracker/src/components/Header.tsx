@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Plus, Wallet } from "lucide-react";
+import { Cloud, Loader2, Plus, Wallet } from "lucide-react";
 
 export type ActiveTab = "overview" | "expenses";
 
@@ -8,8 +8,9 @@ interface HeaderProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   onAddClick: () => void;
-  onExportCsv: () => void;
-  canExport: boolean;
+  onOpenCloudHub: () => void;
+  activeJobs: number;
+  connectedCount: number;
   totalCount: number;
 }
 
@@ -17,8 +18,9 @@ export function Header({
   activeTab,
   onTabChange,
   onAddClick,
-  onExportCsv,
-  canExport,
+  onOpenCloudHub,
+  activeJobs,
+  connectedCount,
   totalCount,
 }: HeaderProps) {
   return (
@@ -75,13 +77,27 @@ export function Header({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={onExportCsv}
-            disabled={!canExport}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-            title={canExport ? "Export visible expenses as CSV" : "No expenses to export"}
+            onClick={onOpenCloudHub}
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-sm font-semibold text-indigo-700 shadow-soft transition hover:bg-indigo-100/80"
+            title="Open Cloud Export, Sharing & Sync Hub"
           >
-            <Download className="h-4 w-4 text-slate-500" />
-            <span className="hidden sm:inline">Export CSV</span>
+            {activeJobs > 0 ? (
+              <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+            ) : (
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+            )}
+            <Cloud className="h-4 w-4 text-indigo-600" />
+            <span className="hidden sm:inline">
+              {activeJobs > 0 ? "Syncing..." : "Cloud Hub"}
+            </span>
+            {connectedCount > 0 && activeJobs === 0 && (
+              <span className="hidden rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 sm:inline">
+                {connectedCount}
+              </span>
+            )}
           </button>
 
           <button

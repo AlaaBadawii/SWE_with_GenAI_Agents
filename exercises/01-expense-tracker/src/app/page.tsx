@@ -3,11 +3,20 @@
 import { useCallback, useState } from "react";
 import {
   AlertCircle,
+  CalendarClock,
+  Cloud,
   Database,
+  FileSpreadsheet,
+  History,
+  QrCode,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
+import {
+  CloudExportHub,
+  HubSection,
+} from "@/components/cloudExport/CloudExportHub";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { ExpenseFiltersBar } from "@/components/ExpenseFiltersBar";
 import { ExpenseFormModal } from "@/components/ExpenseFormModal";
@@ -16,8 +25,9 @@ import { ActiveTab, Header } from "@/components/Header";
 import { SpendingCharts } from "@/components/SpendingCharts";
 import { SummaryCards } from "@/components/SummaryCards";
 import { ToastContainer } from "@/components/Toast";
+import { useCloudExport } from "@/hooks/useCloudExport";
 import { useExpenses } from "@/hooks/useExpenses";
-import { downloadCsv, formatCurrency } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { Expense, ExpenseCategory, ToastMessage } from "@/types/expense";
 
 function DashboardSkeleton() {
@@ -63,8 +73,13 @@ export default function HomePage() {
     analytics,
   } = useExpenses();
 
+  const cloud = useCloudExport();
+
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isCloudHubOpen, setIsCloudHubOpen] = useState(false);
+  const [cloudHubSection, setCloudHubSection] =
+    useState<HubSection>("templates");
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -123,18 +138,9 @@ export default function HomePage() {
     setExpenseToDelete(null);
   };
 
-  const handleExportCsv = () => {
-    if (filteredExpenses.length === 0) {
-      pushToast("error", "There are no expenses to export.");
-      return;
-    }
-    downloadCsv(filteredExpenses);
-    pushToast(
-      "success",
-      `Exported ${filteredExpenses.length} ${
-        filteredExpenses.length === 1 ? "expense" : "expenses"
-      } to CSV.`
-    );
+  const openCloudHub = (section: HubSection = "templates") => {
+    setCloudHubSection(section);
+    setIsCloudHubOpen(true);
   };
 
   const handleSelectCategoryFromChart = (category: ExpenseCategory | "All") => {
@@ -160,8 +166,9 @@ export default function HomePage() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onAddClick={handleOpenAdd}
-        onExportCsv={handleExportCsv}
-        canExport={filteredExpenses.length > 0}
+        onOpenCloudHub={() => openCloudHub("templates")}
+        activeJobs={cloud.activeJobs}
+        connectedCount={cloud.connectedCount}
         totalCount={expenses.length}
       />
 
@@ -201,6 +208,64 @@ export default function HomePage() {
                   averageExpense={analytics.averageExpense}
                   topCategory={analytics.topCategory}
                 />
+
+                {/* Cloud Connectivity & Quick Actions Bar */}
+                <section
+                  aria-label="Cloud Export & Sync Status"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/80 via-white to-violet-50/70 px-5 py-3.5 shadow-soft"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
+                      <Cloud className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">
+                        Cloud Sync & Sharing
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {cloud.connectedCount} connected service
+                        {cloud.connectedCount === 1 ? "" : "s"} •{" "}
+                        {cloud.activeSchedulesCount} active backup schedule
+                        {cloud.activeSchedulesCount === 1 ? "" : "s"} •{" "}
+                        {cloud.state.history.length} exports logged
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openCloudHub("integrations")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      Google Sheets
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCloudHub("share")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <QrCode className="h-3.5 w-3.5 text-indigo-600" />
+                      Share QR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCloudHub("schedules")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <CalendarClock className="h-3.5 w-3.5 text-violet-600" />
+                      Auto-Backup
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCloudHub("history")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <History className="h-3.5 w-3.5 text-slate-500" />
+                      History
+                    </button>
+                  </div>
+                </section>
 
                 <SpendingCharts
                   monthlyTrend={analytics.monthlyTrend}
@@ -314,6 +379,56 @@ export default function HomePage() {
         confirmLabel="Clear All"
         onCancel={() => setConfirmClearAll(false)}
         onConfirm={handleConfirmClearAll}
+      />
+
+      {/* Cloud Export & Sync Hub */}
+      <CloudExportHub
+        isOpen={isCloudHubOpen}
+        initialSection={cloudHubSection}
+        expenses={expenses}
+        cloudState={cloud.state}
+        activeJobs={cloud.activeJobs}
+        connectedCount={cloud.connectedCount}
+        onClose={() => setIsCloudHubOpen(false)}
+        onDownloadTemplate={(templateId) => {
+          const out = cloud.downloadTemplate(templateId, expenses);
+          pushToast("success", `Downloaded ${out.filename}.`);
+        }}
+        onConnectIntegration={async (id, email, path) => {
+          await cloud.connectIntegration(id, email, path);
+          pushToast("success", `Connected ${id} as ${email}.`);
+        }}
+        onDisconnectIntegration={(id) => {
+          cloud.disconnectIntegration(id);
+          pushToast("info", `Disconnected ${id}.`);
+        }}
+        onToggleAutoSync={cloud.toggleAutoSync}
+        onSyncIntegration={async (id, templateId, customTarget) => {
+          const res = await cloud.syncIntegration(
+            id,
+            templateId,
+            expenses,
+            customTarget
+          );
+          pushToast("success", `Synced ${expenses.length} expenses to ${res.serviceName}.`);
+          return { referenceUrl: res.referenceUrl };
+        }}
+        onSendEmail={async (params) => {
+          const res = await cloud.sendEmailExport({ ...params, expenses });
+          pushToast("success", `Emailed ${res.filename} to ${res.recipients}.`);
+        }}
+        onCreateShareLink={async (params) => {
+          const link = await cloud.createShareLink({ ...params, expenses });
+          pushToast("success", `Created share link for "${link.title}".`);
+          return link;
+        }}
+        onRevokeShareLink={cloud.revokeShareLink}
+        onAddSchedule={cloud.addSchedule}
+        onToggleSchedule={cloud.toggleSchedule}
+        onDeleteSchedule={cloud.deleteSchedule}
+        onRunScheduleNow={(id) => cloud.runScheduleNow(id, expenses)}
+        onClearHistory={cloud.clearHistory}
+        onNotify={pushToast}
       />
 
       {/* Toast Notifications */}
