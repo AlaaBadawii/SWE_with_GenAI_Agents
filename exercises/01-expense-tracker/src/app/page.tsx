@@ -12,12 +12,14 @@ import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { ExpenseFiltersBar } from "@/components/ExpenseFiltersBar";
 import { ExpenseFormModal } from "@/components/ExpenseFormModal";
 import { ExpenseList } from "@/components/ExpenseList";
+import { ExportDrawer } from "@/components/export/ExportDrawer";
 import { ActiveTab, Header } from "@/components/Header";
 import { SpendingCharts } from "@/components/SpendingCharts";
 import { SummaryCards } from "@/components/SummaryCards";
 import { ToastContainer } from "@/components/Toast";
 import { useExpenses } from "@/hooks/useExpenses";
-import { downloadCsv, formatCurrency } from "@/lib/format";
+import { ExportResult, formatBytes } from "@/lib/export";
+import { formatCurrency } from "@/lib/format";
 import { Expense, ExpenseCategory, ToastMessage } from "@/types/expense";
 
 function DashboardSkeleton() {
@@ -65,6 +67,7 @@ export default function HomePage() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -123,18 +126,21 @@ export default function HomePage() {
     setExpenseToDelete(null);
   };
 
-  const handleExportCsv = () => {
-    if (filteredExpenses.length === 0) {
-      pushToast("error", "There are no expenses to export.");
-      return;
-    }
-    downloadCsv(filteredExpenses);
+  const handleOpenExport = () => {
+    setIsExportOpen(true);
+  };
+
+  const handleExportComplete = (result: ExportResult) => {
     pushToast(
       "success",
-      `Exported ${filteredExpenses.length} ${
-        filteredExpenses.length === 1 ? "expense" : "expenses"
-      } to CSV.`
+      `Exported ${result.recordCount} ${
+        result.recordCount === 1 ? "record" : "records"
+      } to ${result.filename} (${formatBytes(result.byteSize)}).`
     );
+  };
+
+  const handleExportError = (message: string) => {
+    pushToast("error", message);
   };
 
   const handleSelectCategoryFromChart = (category: ExpenseCategory | "All") => {
@@ -160,8 +166,8 @@ export default function HomePage() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onAddClick={handleOpenAdd}
-        onExportCsv={handleExportCsv}
-        canExport={filteredExpenses.length > 0}
+        onExportCsv={handleOpenExport}
+        canExport={expenses.length > 0}
         totalCount={expenses.length}
       />
 
@@ -314,6 +320,15 @@ export default function HomePage() {
         confirmLabel="Clear All"
         onCancel={() => setConfirmClearAll(false)}
         onConfirm={handleConfirmClearAll}
+      />
+
+      {/* Advanced Export Drawer */}
+      <ExportDrawer
+        isOpen={isExportOpen}
+        expenses={expenses}
+        onClose={() => setIsExportOpen(false)}
+        onExportComplete={handleExportComplete}
+        onExportError={handleExportError}
       />
 
       {/* Toast Notifications */}

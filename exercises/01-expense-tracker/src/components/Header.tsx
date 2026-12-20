@@ -77,11 +77,15 @@ export function Header({
             type="button"
             onClick={onExportCsv}
             disabled={!canExport}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-            title={canExport ? "Export visible expenses as CSV" : "No expenses to export"}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            title={
+              canExport
+                ? "Open advanced export options (CSV, JSON, PDF)"
+                : "No expenses to export"
+            }
           >
-            <Download className="h-4 w-4 text-slate-500" />
-            <span className="hidden sm:inline">Export CSV</span>
+            <Download className="h-4 w-4 text-indigo-600" />
+            <span>Export</span>
           </button>
 
           <button
