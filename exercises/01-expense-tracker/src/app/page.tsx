@@ -17,7 +17,8 @@ import { SpendingCharts } from "@/components/SpendingCharts";
 import { SummaryCards } from "@/components/SummaryCards";
 import { ToastContainer } from "@/components/Toast";
 import { useExpenses } from "@/hooks/useExpenses";
-import { downloadCsv, formatCurrency } from "@/lib/format";
+import { exportExpensesToCsv } from "@/lib/exportCsv";
+import { formatCurrency } from "@/lib/format";
 import { Expense, ExpenseCategory, ToastMessage } from "@/types/expense";
 
 function DashboardSkeleton() {
@@ -124,15 +125,15 @@ export default function HomePage() {
   };
 
   const handleExportCsv = () => {
-    if (filteredExpenses.length === 0) {
+    if (expenses.length === 0) {
       pushToast("error", "There are no expenses to export.");
       return;
     }
-    downloadCsv(filteredExpenses);
+    exportExpensesToCsv(expenses);
     pushToast(
       "success",
-      `Exported ${filteredExpenses.length} ${
-        filteredExpenses.length === 1 ? "expense" : "expenses"
+      `Exported all ${expenses.length} ${
+        expenses.length === 1 ? "expense" : "expenses"
       } to CSV.`
     );
   };
@@ -161,7 +162,7 @@ export default function HomePage() {
         onTabChange={setActiveTab}
         onAddClick={handleOpenAdd}
         onExportCsv={handleExportCsv}
-        canExport={filteredExpenses.length > 0}
+        canExport={expenses.length > 0}
         totalCount={expenses.length}
       />
 

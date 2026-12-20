@@ -78,10 +78,10 @@ export function Header({
             onClick={onExportCsv}
             disabled={!canExport}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-            title={canExport ? "Export visible expenses as CSV" : "No expenses to export"}
+            title={canExport ? "Export all expenses as CSV" : "No expenses to export"}
           >
             <Download className="h-4 w-4 text-slate-500" />
-            <span className="hidden sm:inline">Export CSV</span>
+            <span>Export Data</span>
           </button>
 
           <button
