@@ -24,6 +24,7 @@ If requirements are missing or insufficient, ask for clarification before procee
 - Identify the appropriate base branch and commit.
 - Preserve all existing local changes.
 - Inspect project dependencies and development instructions.
+- Read applicable `AGENTS.md` instructions and determine whether the target project follows Spec-Driven Development (SDD) or standard feature development. Do not assume a project follows SDD solely because a directory named `specs` exists.
 
 ### 2. Plan
 
@@ -32,6 +33,15 @@ If requirements are missing or insufficient, ask for clarification before procee
 - Avoid parallelizing tightly coupled features.
 - Define the scope and acceptance criteria of each feature.
 - Establish the intended integration order.
+
+For SDD projects:
+
+- Read the project's SDD protocol, roadmap, shared contracts, and review gates.
+- Verify that approved feature specifications and applicable shared contracts exist in the selected baseline commit before preparing implementation worktrees for SDD features.
+- Stop affected workstream preparation when required specifications are missing, incomplete, unapproved where approval is required, or absent from the selected baseline.
+- Do not create or modify feature specifications as part of this skill.
+
+For non-SDD projects, continue with the standard decomposition and acceptance-criteria workflow.
 
 ### 3. Create
 
@@ -66,6 +76,7 @@ For each independent feature:
 For each worktree, provide:
 
 - Feature name and scope.
+- Development workflow: standard or SDD (and specification readiness status for SDD features).
 - Branch and absolute directory path.
 - Baseline commit.
 - Environment readiness.
@@ -79,6 +90,8 @@ Clearly distinguish verified results from assumptions and incomplete operations.
 ## Constraints
 
 - Do not implement features during setup.
+- Do not prepare implementation worktrees for SDD features when required specifications are missing or unapproved.
+- Do not modify authoritative specifications.
 - Do not modify the main working tree.
 - Do not delete branches or worktrees.
 - Do not discard uncommitted changes.

@@ -158,5 +158,10 @@ operation, discovered evidence, and existing documentation coverage.
 - Leave accurate and complete documentation unchanged.
 - Never modify application source code or configuration as part
   of documentation work.
+- Never modify authoritative SDD specifications (such as project-level
+  or feature-level files under `specs/`) as part of documentation work,
+  unless the user separately authorizes specification revision under
+  the project's SDD protocol. Report specification-to-implementation
+  discrepancies instead.
 - Summarize created and updated documents, unresolved issues,
   and any validation that could not be performed.

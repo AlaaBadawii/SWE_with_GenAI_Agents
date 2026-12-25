@@ -29,6 +29,7 @@ ambiguous, ask for clarification before proceeding.
 - Inspect each feature branch's commits, changes, and status.
 - Detect uncommitted changes and unfinished implementations.
 - Inspect existing development and testing instructions.
+- Read applicable `AGENTS.md` instructions and determine whether the target project follows Spec-Driven Development (SDD) or standard feature development. Do not assume a project follows SDD solely because a directory named `specs` exists.
 - Preserve all existing local changes.
 
 ### 2. Plan
@@ -39,6 +40,13 @@ ambiguous, ask for clarification before proceeding.
 - Determine the safest integration order.
 - Define integration acceptance criteria.
 - Identify required feature and regression tests.
+
+For SDD projects:
+
+- Read the project's SDD protocol, shared contracts, review gates, and the approved feature specifications for all participating branches.
+- Include applicable Integration Readiness gate criteria in the integration acceptance criteria.
+
+For non-SDD projects, continue with the standard integration planning workflow.
 
 ### 3. Prepare
 
@@ -87,6 +95,12 @@ After integrating all feature branches:
 - Verify shared interfaces and runtime compatibility.
 - Report all failures, skipped checks, and limitations.
 
+For SDD projects:
+
+- Verify applicable Integration Readiness gates defined by the project's SDD protocol.
+- Verify that the integrated implementation conforms to all participating approved feature specifications and shared contracts.
+- Report specification deviations, contract incompatibilities, or unresolved gate failures without modifying authoritative specifications.
+
 Do not declare integration successful unless all required
 verification gates pass.
 
@@ -95,11 +109,13 @@ verification gates pass.
 Provide an integration report containing:
 
 - Target base branch and baseline commit.
+- Development workflow: standard or SDD.
 - Integration branch and worktree path.
 - Integrated feature branches and commit identifiers.
 - Integration order.
 - Merge conflicts and their resolutions.
 - Feature verification results.
+- Specification conformance and Integration Readiness gate results, if applicable.
 - Regression test results.
 - Build, linting, and type-checking results.
 - Remaining risks and limitations.
@@ -143,6 +159,7 @@ Do not automatically delete branches or worktrees.
 - Do not force-push or force-delete branches.
 - Do not blindly resolve merge conflicts.
 - Do not disable or weaken tests to obtain passing results.
+- Do not modify authoritative SDD specifications; report specification defects or deviations instead.
 - Do not bypass repository branch protection.
 - Do not bypass sandbox restrictions or approval requirements.
 - Do not merge into the target branch without explicit approval.
