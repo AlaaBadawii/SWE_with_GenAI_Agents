@@ -3,6 +3,8 @@ import { EXPENSE_CATEGORIES } from "@/types/expense";
 import type { ExportFilterCriteria, ExportFormat } from "./types";
 
 const MAX_STEM_LENGTH = 96;
+const WINDOWS_RESERVED_NAME_PATTERN =
+  /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 function slugifySegment(value: string): string {
   return value
@@ -24,7 +26,11 @@ export function sanitizeFilenameStem(raw: string): string {
     .replace(/-+/g, "-")
     .replace(/^[._-]+|[._-]+$/g, "");
 
-  return cleaned.slice(0, MAX_STEM_LENGTH);
+  const safeStem = WINDOWS_RESERVED_NAME_PATTERN.test(cleaned)
+    ? `export-${cleaned}`
+    : cleaned;
+
+  return safeStem.slice(0, MAX_STEM_LENGTH);
 }
 
 export function buildExportFilename(options: {

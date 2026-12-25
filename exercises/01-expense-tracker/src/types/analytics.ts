@@ -69,6 +69,7 @@ export interface TrendSeries {
   averagePerBucket: number;
   peakBucket: TrendBucket | null;
   activeBucketCount: number;
+  isTruncated?: boolean;
 }
 
 export type ComparisonStatus =

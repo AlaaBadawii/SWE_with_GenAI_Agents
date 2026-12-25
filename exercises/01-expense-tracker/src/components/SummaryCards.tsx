@@ -13,6 +13,10 @@ import { formatCurrency } from "@/lib/format";
 import { CategorySummary } from "@/types/expense";
 import { CategoryIcon } from "./CategoryIcon";
 
+const LONG_MONTH_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+});
+
 interface SummaryCardsProps {
   totalSpending: number;
   totalCount: number;
@@ -32,9 +36,7 @@ export function SummaryCards({
   averageExpense,
   topCategory,
 }: SummaryCardsProps) {
-  const currentMonthName = new Intl.DateTimeFormat("en-US", {
-    month: "long",
-  }).format(new Date());
+  const currentMonthName = LONG_MONTH_FORMATTER.format(new Date());
 
   return (
     <section

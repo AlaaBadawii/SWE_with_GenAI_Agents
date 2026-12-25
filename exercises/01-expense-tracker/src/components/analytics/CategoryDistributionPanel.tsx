@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PieChart } from "lucide-react";
 import { CATEGORY_STYLES } from "@/lib/constants";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
@@ -26,21 +26,23 @@ export function CategoryDistributionPanel({
 
   const radius = 58;
   const circumference = 2 * Math.PI * radius;
-  let cumulativeOffset = 0;
 
-  const segments = topCategories.map((item) => {
-    const fraction = totalSpending > 0 ? item.total / totalSpending : 0;
-    const strokeLength = fraction * circumference;
-    const gap = topCategories.length > 1 ? 2 : 0;
-    const segment = {
-      ...item,
-      strokeDasharray: `${Math.max(strokeLength - gap, 0)} ${circumference}`,
-      strokeDashoffset: -cumulativeOffset,
-      color: CATEGORY_STYLES[item.category].hex,
-    };
-    cumulativeOffset += strokeLength;
-    return segment;
-  });
+  const segments = useMemo(() => {
+    let cumulativeOffset = 0;
+    return topCategories.map((item) => {
+      const fraction = totalSpending > 0 ? item.total / totalSpending : 0;
+      const strokeLength = fraction * circumference;
+      const gap = topCategories.length > 1 ? 2 : 0;
+      const segment = {
+        ...item,
+        strokeDasharray: `${Math.max(strokeLength - gap, 0)} ${circumference}`,
+        strokeDashoffset: -cumulativeOffset,
+        color: CATEGORY_STYLES[item.category].hex,
+      };
+      cumulativeOffset += strokeLength;
+      return segment;
+    });
+  }, [topCategories, totalSpending, circumference]);
 
   const focused =
     hoveredCategory !== null

@@ -2,6 +2,32 @@ import { DateRangePreset, DateRangeWindow } from "../../types/analytics";
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
+const MIN_CALENDAR_YEAR = 1900;
+const MAX_CALENDAR_YEAR = 2100;
+
+const SHORT_DATE_UTC_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  day: "numeric",
+});
+
+const SHORT_DATE_WITH_YEAR_UTC_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+const SHORT_MONTH_UTC_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+});
+
+const SHORT_MONTH_WITH_YEAR_UTC_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  year: "numeric",
+});
 
 export function isValidISODate(value: string): boolean {
   const match = ISO_DATE_RE.exec(value);
@@ -9,6 +35,7 @@ export function isValidISODate(value: string): boolean {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  if (year < MIN_CALENDAR_YEAR || year > MAX_CALENDAR_YEAR) return false;
   const utc = new Date(Date.UTC(year, month - 1, day));
   return (
     utc.getUTCFullYear() === year &&
@@ -84,12 +111,10 @@ export function getMonthKeyISO(isoDate: string): string {
 
 export function formatShortDateUTC(isoDate: string, includeYear = false): string {
   const utc = parseISODateToUTC(isoDate);
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-    ...(includeYear ? { year: "numeric" } : {}),
-  }).format(utc);
+  return (includeYear
+    ? SHORT_DATE_WITH_YEAR_UTC_FORMATTER
+    : SHORT_DATE_UTC_FORMATTER
+  ).format(utc);
 }
 
 export function formatMonthLabelUTC(
@@ -98,11 +123,10 @@ export function formatMonthLabelUTC(
   includeYear = false
 ): string {
   const utc = new Date(Date.UTC(year, monthIndexZeroBased, 1));
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    ...(includeYear ? { year: "numeric" } : {}),
-  }).format(utc);
+  return (includeYear
+    ? SHORT_MONTH_WITH_YEAR_UTC_FORMATTER
+    : SHORT_MONTH_UTC_FORMATTER
+  ).format(utc);
 }
 
 export function formatDateRangeLabel(startDate: string, endDate: string): string {

@@ -1,4 +1,15 @@
 import { Expense } from "@/types/expense";
+import {
+  getIsoMonthKey,
+  getTodayLocalISO,
+  isValidIsoCalendarDate,
+} from "@/lib/dates";
+import {
+  computeExportSummary,
+  EXPORT_MIME_TYPES,
+  triggerBrowserDownload,
+} from "@/lib/export";
+import { escapeCsvCell } from "@/lib/export/csv";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -14,6 +25,13 @@ const compactCurrencyFormatter = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
 });
 
+const displayDateFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
 export function formatCurrency(amount: number): string {
   return currencyFormatter.format(amount);
 }
@@ -26,35 +44,21 @@ export function formatCompactCurrency(amount: number): string {
 }
 
 export function getTodayISO(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return getTodayLocalISO();
 }
 
 export function formatDisplayDate(isoDate: string): string {
-  const parts = isoDate.split("-").map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
-  const [year, month, day] = parts;
-  const date = new Date(year, month - 1, day);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
+  if (!isValidIsoCalendarDate(isoDate, 1, 9999)) {
+    return isoDate;
+  }
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(2000, 0, 1));
+  utcDate.setUTCFullYear(year, month - 1, day);
+  return displayDateFormatter.format(utcDate);
 }
 
 export function getMonthKey(isoDate: string): string {
-  return isoDate.slice(0, 7); // YYYY-MM
-}
-
-function escapeCsvCell(value: string | number): string {
-  const str = String(value);
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
+  return getIsoMonthKey(isoDate);
 }
 
 export function buildExpensesCsv(expenses: Expense[]): string {
@@ -70,13 +74,15 @@ export function buildExpensesCsv(expenses: Expense[]): string {
 
 export function downloadCsv(expenses: Expense[], filename?: string): void {
   const csv = buildExpensesCsv(expenses);
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename ?? `expenses-${getTodayISO()}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  const summary = computeExportSummary(expenses);
+  triggerBrowserDownload({
+    format: "csv",
+    filename: filename ?? `expenses-${getTodayISO()}.csv`,
+    mimeType: EXPORT_MIME_TYPES.csv,
+    content: csv,
+    sizeBytes: new TextEncoder().encode(csv).byteLength,
+    expenseCount: expenses.length,
+    summary,
+    generatedAt: new Date().toISOString(),
+  });
 }

@@ -11,7 +11,7 @@ The Analytics Dashboard is accessible via the **Analytics** tab in [`Header.tsx`
 Key design properties:
 
 - **Cent-accurate financial math**: All summations use integer cents (`toCents` / `fromCents`) to eliminate IEEE-754 decimal drift.
-- **UTC / DST-safe calendar arithmetic**: All date windowing, day counting, week alignment, and month-end clamping execute in UTC using `YYYY-MM-DD` strings so local timezone offsets and daylight saving transitions cannot shift boundaries.
+- **UTC / DST-safe calendar arithmetic**: All date windowing, day counting, week alignment, and month-end clamping execute in UTC using `YYYY-MM-DD` strings (validated within `1900..2100` with cached `Intl.DateTimeFormat` formatters) so local timezone offsets and daylight saving transitions cannot shift boundaries.
 - **Symmetric multi-category filtering**: Selecting one or more categories filters KPIs, trend series, category breakdowns, period comparisons, and insights consistently against the same category subset.
 - **Graceful edge-case handling**: Empty datasets, invalid custom date ranges (`startDate > endDate`), filtered-empty slices, single-transaction histories, and zero prior baselines are modeled explicitly via discriminated flags and `ComparisonStatus` values.
 
@@ -58,7 +58,7 @@ flowchart LR
 
 | Component | Responsibility |
 | :--- | :--- |
-| [`AnalyticsDashboard.tsx`](../../src/components/analytics/AnalyticsDashboard.tsx) | Holds local `AnalyticsFilters` state (defaulting to `DEFAULT_ANALYTICS_FILTERS`: `preset: "all"`, `categories: []`, `granularity: "auto"`), memoizes `computeAnalyticsDashboard(expenses, filters)`, and renders empty-dataset, invalid-range, filtered-empty, or full 4-row dashboard states. |
+| [`AnalyticsDashboard.tsx`](../../src/components/analytics/AnalyticsDashboard.tsx) | Holds local `AnalyticsFilters` state (defaulting to `DEFAULT_ANALYTICS_FILTERS`: `preset: "all"`, `categories: []`, `granularity: "auto"`) and a `referenceDate` state that automatically refreshes on window `focus` and `visibilitychange` (so long-lived tabs stay accurate across midnight), memoizes `computeAnalyticsDashboard(expenses, filters, referenceDate)`, and renders empty-dataset, invalid-range, filtered-empty, or full 4-row dashboard states. |
 | [`AnalyticsFiltersBar.tsx`](../../src/components/analytics/AnalyticsFiltersBar.tsx) | Period preset segmented control (`All time`, `7D`, `30D`, `This month`, `Last month`, `90D`, `YTD`), custom start/end `<input type="date">` fields, multi-select category chips (`All Categories` + 6 categories), `Reset` button, and inline `role="alert"` invalid-range banner. |
 | [`AnalyticsKpiGrid.tsx`](../../src/components/analytics/AnalyticsKpiGrid.tsx) | 4 KPI cards: **Total Expenses**, **Average Spending** (mean, daily average, and median), **Transactions** (count and active days of range), and **Top Category** (share badge, total, and count). Renders `DeltaPill` percentage badges on Total Expenses and Transactions only when `isBoundedPeriod && comparison.status === "comparable"`. |
 | [`SpendingTrendChart.tsx`](../../src/components/analytics/SpendingTrendChart.tsx) | Interactive SVG chart with granularity switcher (`Auto`, `Daily`, `Weekly`, `Monthly`), horizontal average dashed line, hover/keyboard-focus bucket details (`tabIndex={0}` + `aria-label`), automatic **Bar mode** (`<= 20` buckets) vs. **Area + Line mode** (`> 20` buckets), peak highlighting, and single-bucket notice. |
@@ -73,7 +73,7 @@ flowchart LR
 
 ### Date Presets & Effective Range (`dateUtils.ts`, `calculations.ts`)
 
-`resolvePresetDateRange(preset, referenceDate)` computes inclusive `[startDate, endDate]` bounds relative to `referenceDate` (defaults to `getLocalTodayISO()`):
+`resolvePresetDateRange(preset, referenceDate)` computes inclusive `[startDate, endDate]` bounds relative to `referenceDate` (defaults to `getLocalTodayISO()`; malformed `referenceDate` values fall back safely to `getLocalTodayISO()`). Date validation (`isValidISODate`) enforces real calendar dates including leap years within the `1900..2100` year range.
 
 | Preset | Window |
 | :--- | :--- |
@@ -121,10 +121,11 @@ The comparison window adapts to the active preset so deltas always remain apples
   - `effectiveRange.dayCount <= 31` -> `"daily"`
   - `32 <= effectiveRange.dayCount <= 120` -> `"weekly"`
   - `effectiveRange.dayCount > 120` (or `effectiveRange === null`) -> `"monthly"`
-- **Bucket Construction**:
+- **Bucket Construction & Caps (`isTruncated`)**:
   - **Daily**: Generates every calendar day in range (preserving zero-spend days), capped at `MAX_DAILY_BUCKETS = 366` trailing days if manually forced on multi-year spans.
-  - **Weekly**: Aligns buckets to Monday (`getWeekStartMondayISO`) and clips boundary bucket labels/dates to `[effectiveRange.startDate, effectiveRange.endDate]`.
-  - **Monthly**: Generates every calendar month from start month to end month, adding `'YY` year suffixes when the span crosses calendar years.
+  - **Weekly**: Aligns buckets to Monday (`getWeekStartMondayISO`), clips boundary bucket labels/dates to `[effectiveRange.startDate, effectiveRange.endDate]`, and caps at `MAX_WEEKLY_BUCKETS = 260` trailing weeks.
+  - **Monthly**: Generates every calendar month from start month to end month (adding `'YY` year suffixes when the span crosses calendar years), capped at `MAX_MONTHLY_BUCKETS = 240` trailing months.
+  - Whenever a span exceeds its granularity cap, `TrendSeries.isTruncated` is set to `true` (and `false` for normal ranges and empty datasets). Malformed expense dates are ignored defensively.
 - **Visual Switching (`SpendingTrendChart.tsx`)**: Renders rounded vertical bars when `buckets.length <= 20` (with inline value labels when `buckets.length <= 10`) and smoothly switches to an indigo area + line chart when `buckets.length > 20`.
 
 ---

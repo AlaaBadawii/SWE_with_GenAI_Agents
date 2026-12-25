@@ -59,7 +59,7 @@ All public types, constants, and functions are re-exported from the barrel modul
 
 - When `filters.scope === "all"`, date and category inputs are ignored and validation returns `[]`.
 - When `filters.scope === "filtered"`:
-  - Non-empty `startDate` and `endDate` must pass `isValidIsoDate` (`YYYY-MM-DD`, real calendar date including leap-year checks, year `1900..2100`).
+  - Non-empty `startDate` and `endDate` must pass `isValidIsoDate` (`YYYY-MM-DD`, UTC-validated real calendar date including leap-year checks, year `1900..2100`).
   - If both `startDate` and `endDate` are valid and `startDate > endDate`, returns `DATE_RANGE_INVERTED`.
   - Every entry in `filters.categories` must belong to `EXPENSE_CATEGORIES`.
 
@@ -90,7 +90,7 @@ All public types, constants, and functions are re-exported from the barrel modul
 
 `buildExportFilename({ format, filters, customFilename, generatedDate })` produces descriptive, filesystem-safe filenames capped at `MAX_STEM_LENGTH = 96` characters (excluding the `.csv` / `.json` / `.pdf` extension):
 
-- **Custom filename**: When `customFilename` is non-empty, `sanitizeFilenameStem` strips any trailing `.csv`/`.json`/`.pdf`, applies NFKD accent stripping (e.g., `Résumé` -> `Resume`), removes unsafe filesystem/control characters (`<>:"/\|?*` and `0x00–0x1F`), converts whitespace to hyphens, strips disallowed symbols, collapses hyphens, and trims leading/trailing dots, underscores, and hyphens (preventing path traversal such as `../../`). If the sanitized result is empty, it falls back to automatic naming.
+- **Custom filename**: When `customFilename` is non-empty, `sanitizeFilenameStem` strips any trailing `.csv`/`.json`/`.pdf`, applies NFKD accent stripping (e.g., `Résumé` -> `Resume`), removes unsafe filesystem/control characters (`<>:"/\|?*` and `0x00–0x1F`), converts whitespace to hyphens, strips disallowed symbols, collapses hyphens, trims leading/trailing dots, underscores, and hyphens (preventing path traversal such as `../../`), and neutralizes Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without extensions) by prefixing `export-`. If the sanitized result is empty, it falls back to automatic naming.
 - **Automatic naming**:
   - `scope: "all"`: `ledgerflow-expenses-all-YYYY-MM-DD.<ext>`
   - `scope: "filtered"` with 1–2 categories: includes slugified category names (e.g., `ledgerflow-expenses-food-bills-2026-12-25.csv`)
@@ -106,7 +106,7 @@ All public types, constants, and functions are re-exported from the barrel modul
 - **MIME Type**: `text/csv;charset=utf-8`
 - **Columns**: `Date`, `Category`, `Description`, `Amount (USD)`, `Expense ID`, `Created At`, `Updated At`
 - **RFC 4180 Quoting & Line Endings**: Cells containing `"`, `,`, `\n`, or `\r` are double-quoted with internal quotes escaped as `""`. Rows are joined with CRLF (`\r\n`). No UTF-8 BOM is prepended.
-- **CSV Formula Injection Protection (CWE-1236)**: `escapeCsvCell` checks string values against `FORMULA_TRIGGER_PATTERN = /^[=+\-@\t\r]/` and prefixes matching strings with a leading single quote (`'`) so spreadsheet apps do not execute formulas (e.g., `=SUM(A1:A10)` becomes `'=SUM(A1:A10)`).
+- **CSV Formula Injection Protection (CWE-1236)**: `escapeCsvCell` checks string values against `FORMULA_TRIGGER_PATTERN = /^(?:[\t\r]|[\s\u00A0]*[=+\-@|])/`—catching leading whitespace or non-breaking spaces before `=`, `+`, `-`, `@`, or `|` as well as leading tabs/carriage returns—and prefixes matching strings with a leading single quote (`'`) so spreadsheet apps do not execute formulas (e.g., `=SUM(A1:A10)` becomes `'=SUM(A1:A10)`). The legacy `buildExpensesCsv` helper in [`src/lib/format.ts`](../../src/lib/format.ts) also delegates cell escaping to `escapeCsvCell`.
 - **Optional Summary (`includeSummary: true`)**: Appends a blank line followed by a `Financial Summary` key/value table (`Exported At`, `Filter Scope`, `Total Expenses`, `Total Spending (USD)`, `Average Expense (USD)`, `Minimum Expense (USD)`, `Maximum Expense (USD)`, `Covered Date Range`, `Top Category`) and, when non-empty, a `Category Breakdown` table (`Category`, `Transactions`, `Total (USD)`, `Share (%)`).
 
 ### JSON (`src/lib/export/json.ts`)
@@ -162,20 +162,20 @@ All public types, constants, and functions are re-exported from the barrel modul
 - **Report Sections**:
   1. **Brand Banner** (Page 1): Indigo (`#4f46e5`) header bar displaying `LedgerFlow`, `Personal Expense Report`, generation date (`YYYY-MM-DD`), and expense count.
   2. **Filter Scope Strip**: Wrapped summary box showing `Scope: <describeFilterScope(filters)>`.
-  3. **Financial Summary** *(when `includeSummary: true`)*: 4 KPI cards (`TOTAL SPENDING`, `TRANSACTIONS` with min/max, `AVERAGE EXPENSE`, `TOP CATEGORY`) followed by a zebra-striped **Category Breakdown** table with colored category swatches (`CATEGORY_STYLES[cat].hex`), transaction counts, percentage shares, and totals.
+  3. **Financial Summary** *(when `includeSummary: true`)*: 4 KPI cards (`TOTAL SPENDING`, `TRANSACTIONS` with min/max, `AVERAGE EXPENSE`, `TOP CATEGORY`) with `fitSingleLineText` dynamic font-size scaling/ellipsis truncation to prevent overflow on high-value totals, followed by a zebra-striped **Category Breakdown** table with colored category swatches (`CATEGORY_STYLES[cat].hex`), transaction counts, percentage shares, and totals.
   4. **Expense Details Table**: Columns `DATE`, `CATEGORY`, `DESCRIPTION` (`264 pt` width with word/oversized-word wrapping via `wrapText` and `measureTextWidth`), and right-aligned `AMOUNT`, with alternating row shading, automatic multi-page continuation headers (`Expense Details (continued)`), and a `Total (N expenses)` footer row.
   5. **Page Footers**: Stamped onto every page after pagination completes (`LedgerFlow - Personal Expense Tracker` on the left, `Page X of Y` on the right).
-- **Text Sanitization & Escaping**: `sanitizePdfText` maps curly quotes, en/em dashes, ellipses, bullets, and non-breaking spaces to ASCII equivalents, strips Latin combining diacritics via `NFKD` (e.g., `Café` -> `Cafe`), replaces remaining non-printable/non-ASCII characters (`[^\x20-\x7E]`) with spaces, and collapses whitespace. `escapePdfString` escapes `\`, `(`, and `)` before emitting PDF `(text) Tj` commands.
+- **Text Sanitization & Escaping**: `sanitizePdfText` maps curly quotes, en/em dashes, ellipses, bullets, and non-breaking spaces to ASCII equivalents, strips Latin combining diacritics via `NFKD` (e.g., `Café` -> `Cafe`), replaces remaining non-printable/non-ASCII characters (`[^\x20-\x7E]`) with spaces, collapses whitespace, and returns `"[Non-Latin text]"` when a non-empty input contains no representable ASCII characters. `escapePdfString` escapes `\`, `(`, and `)` before emitting PDF `(text) Tj` commands.
 - **Binary Integrity**: Emits `%PDF-1.4\n`, a 4-byte binary header comment (`0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a`), exact `TextEncoder`-measured `/Length` on every stream, exact byte offsets in `xref`, and `startxref` + `%%EOF`. All of these invariants are asserted in [`tests/export.test.ts`](../../tests/export.test.ts).
 
-> **Known PDF Trade-off**: Built-in Type1 Helvetica renders printable ASCII characters cleanly after NFKD transliteration, but non-Latin scripts (e.g., Arabic, CJK, Cyrillic) and emoji are replaced by spaces. Content streams are uncompressed ASCII (no `/FlateDecode`).
+> **Known PDF Trade-off**: Built-in Type1 Helvetica renders printable ASCII characters cleanly after NFKD transliteration, while pure non-Latin scripts (e.g., Arabic, CJK, Cyrillic) and emoji fall back to `"[Non-Latin text]"` (or spaces when mixed with ASCII). Content streams are uncompressed ASCII (no `/FlateDecode`).
 
 ---
 
 ## Orchestration & Browser Download (`index.ts`)
 
 - **`generateExport(expenses, options, now = new Date()): ExportResult`**: Validates format, validates filters, verifies non-empty source and filtered datasets, computes `ExportSummary`, resolves filename, dispatches to the selected serializer, measures exact `sizeBytes`, and returns a discriminated union (`{ ok: true, payload }` or `{ ok: false, error, errors }`).
-- **`triggerBrowserDownload(payload): { ok: true } | { ok: false; error: string }`**: Guards `window`, `document`, and `URL.createObjectURL` (so calls in Node/SSR return a clean error instead of throwing), creates a `Blob`, triggers a hidden `<a download>` click, removes the anchor, and revokes the object URL inside `finally`.
+- **`triggerBrowserDownload(payload, options?: { revokeDelayMs?: number }): { ok: true } | { ok: false; error: string }`**: Guards `window`, `document`, and `URL.createObjectURL` (so calls in Node/SSR return a clean error instead of throwing), creates a `Blob`, triggers a hidden `<a download>` click, removes the anchor, and revokes the object URL inside `finally`—immediately by default, or deferred via `setTimeout` when a positive `revokeDelayMs` is provided (`ExportModal` passes `{ revokeDelayMs: 1000 }` for real browser downloads).
 - **`formatFileSize(bytes)`**: Formats byte sizes as `B`, `KB` (1 decimal), or `MB` (2 decimals) for user toast notifications.
 
 ---
@@ -190,8 +190,8 @@ All public types, constants, and functions are re-exported from the barrel modul
   2. **Data Scope**: Segmented toggle (`All Expenses (N)` vs. `Filter by Date & Category`). In filtered mode, shows date presets (`All dates`, `This month`, `Last 30d`, `Last 90d`), `From date` / `To date` inputs with inline validation errors, multi-select category toggle pills (`All Categories` + 6 categories), and `Reset filters`.
   3. **Sort Order & Custom Filename**: 4-option sort selector (`Newest first`, `Oldest first`, `Highest amount`, `Lowest amount`) and optional custom filename input (`maxLength={80}`).
   4. **Summary Toggle**: Checkbox (`Include financial summary & category breakdown`), enabled by default and applied to CSV, JSON, and PDF alike.
-- **Live Export Preview**: Displays the live resolved filename badge alongside 4 summary tiles (`Records`, `Total Spending`, `Average`, `Top Category`), or actionable empty-match recovery buttons (`Reset filters`, `Export all`) / validation notices.
-- **Submission & Feedback**: Calls `generateExport` + `triggerBrowserDownload`, reports success (`onExportSuccess`) or errors (`onExportError`) as toasts via `HomePage`, and closes automatically on success.
+- **Live Export Preview** ([`ExportPreviewPanel.tsx`](../../src/components/export/ExportPreviewPanel.tsx)): Displays the live resolved filename badge alongside 4 summary tiles (`Records`, `Total Spending`, `Average`, `Top Category`), or actionable empty-match recovery buttons (`Reset filters`, `Export all`) / validation notices.
+- **Submission & Feedback**: Calls `generateExport` + `triggerBrowserDownload(result.payload, { revokeDelayMs: 1000 })`, reports success (`onExportSuccess`) or errors (`onExportError`) as toasts via `HomePage`, and closes automatically on success.
 
 ---
 

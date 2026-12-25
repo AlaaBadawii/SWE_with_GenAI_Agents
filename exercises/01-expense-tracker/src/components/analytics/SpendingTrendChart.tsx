@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
 import {
@@ -72,25 +72,31 @@ export function SpendingTrendChart({
     return padTop + plotHeight - (total / yMax) * plotHeight;
   };
 
-  const linePath = useAreaLine
-    ? buckets
-        .map(
-          (bucket, idx) =>
-            `${idx === 0 ? "M" : "L"} ${getPointX(idx).toFixed(1)} ${getPointY(
-              bucket.total
-            ).toFixed(1)}`
-        )
-        .join(" ")
-    : "";
+  const linePath = useMemo(() => {
+    if (!useAreaLine) return "";
+    return buckets
+      .map((bucket, idx) => {
+        const x =
+          buckets.length <= 1
+            ? padLeft + plotWidth / 2
+            : padLeft + (idx / (buckets.length - 1)) * plotWidth;
+        const y = padTop + plotHeight - (bucket.total / yMax) * plotHeight;
+        return `${idx === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(" ");
+  }, [useAreaLine, buckets, padLeft, plotWidth, padTop, plotHeight, yMax]);
 
-  const areaPath =
-    useAreaLine && buckets.length > 0
-      ? `${linePath} L ${getPointX(buckets.length - 1).toFixed(1)} ${(
-          padTop + plotHeight
-        ).toFixed(1)} L ${getPointX(0).toFixed(1)} ${(
-          padTop + plotHeight
-        ).toFixed(1)} Z`
-      : "";
+  const areaPath = useMemo(() => {
+    if (!useAreaLine || buckets.length === 0) return "";
+    const firstX =
+      buckets.length <= 1 ? padLeft + plotWidth / 2 : padLeft;
+    const lastX =
+      buckets.length <= 1 ? padLeft + plotWidth / 2 : padLeft + plotWidth;
+    const bottomY = (padTop + plotHeight).toFixed(1);
+    return `${linePath} L ${lastX.toFixed(1)} ${bottomY} L ${firstX.toFixed(
+      1
+    )} ${bottomY} Z`;
+  }, [useAreaLine, buckets.length, linePath, padLeft, plotWidth, padTop, plotHeight]);
 
   const barSlotWidth =
     buckets.length > 0 ? plotWidth / buckets.length : plotWidth;

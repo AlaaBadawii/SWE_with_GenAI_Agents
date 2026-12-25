@@ -48,8 +48,8 @@ export interface Expense {
 }
 ```
 
-- **ID Generation**: `useExpenses().addExpense` uses `crypto.randomUUID()` when available and falls back to `` `exp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` ``.
-- **Amount Rounding**: On create and update, amounts are rounded to 2 decimal places via `Math.round(input.amount * 100) / 100`.
+- **ID Generation**: `useExpenses` (`addExpense` / `tryAddExpense`) uses `crypto.randomUUID()` when available and falls back to `` `exp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` ``.
+- **Amount Rounding**: On create and update, amounts are rounded to 2 decimal places using integer cents (`Math.round((amount + Number.EPSILON) * 100) / 100`).
 - **Description Trimming**: Leading and trailing whitespace is trimmed before persisting.
 
 ### Filtering, Sorting, and Overview Types (`src/types/expense.ts`)
@@ -73,11 +73,11 @@ export interface Expense {
 
 ## Form Validation Rules
 
-Validation is implemented as pure functions `validateExpenseForm` and `hasFormErrors` in [`src/lib/validation.ts`](../../src/lib/validation.ts) and invoked on blur/change (for touched fields) and on submit inside [`ExpenseFormModal.tsx`](../../src/components/ExpenseFormModal.tsx).
+Validation is implemented as pure functions `isValidCalendarDate`, `isValidExpenseInput`, `validateExpenseForm`, and `hasFormErrors` in [`src/lib/validation.ts`](../../src/lib/validation.ts). `validateExpenseForm` is invoked on blur/change (for touched fields) and on submit inside [`ExpenseFormModal.tsx`](../../src/components/ExpenseFormModal.tsx), while `isValidExpenseInput` guards programmatic mutations inside `useExpenses`.
 
 | Field | Constraints | Error Messages |
 | :--- | :--- | :--- |
-| `date` | Required; matches `/^\d{4}-\d{2}-\d{2}$/`; must represent a real calendar date (e.g., rejects `2026-02-30`); year must be in `2000..2100`. | `"Please choose a valid date."`, `"Please enter a valid calendar date."`, `"Date must be between 2000 and 2100."` |
+| `date` | Required; matches `/^\d{4}-\d{2}-\d{2}$/`; must represent a real UTC calendar date via `isValidCalendarDate` (e.g., rejects `2026-02-30` and non-leap `2025-02-29`); year must be in `2000..2100`. | `"Please choose a valid date."`, `"Please enter a valid calendar date."`, `"Date must be between 2000 and 2100."` |
 | `amount` | Required; trimmed value matches `/^\d+(\.\d{1,2})?$/`; finite number strictly greater than `0` and at most `1,000,000`. | `"Amount is required."`, `"Enter a positive number with up to 2 decimal places."`, `"Amount must be greater than $0.00."`, `"Amount cannot exceed $1,000,000."` |
 | `category` | Must be a member of `EXPENSE_CATEGORIES`. | `"Please select a valid category."` |
 | `description` | Required; trimmed length between `2` and `140` characters inclusive (`maxLength={140}` on the `<textarea>`). | `"Description is required."`, `"Description must be at least 2 characters."`, `"Description must be 140 characters or fewer."` |
@@ -98,26 +98,29 @@ LedgerFlow has no backend server or database; all persisted application state li
 - **First-Visit Sample Seeding**: When `localStorage.getItem("expense-tracker:v1:expenses")` returns `null` (first visit or deleted storage key), `useExpenses` generates 15 sample expenses spanning the last 98 days via `createSampleExpenses()` ([`src/lib/constants.ts`](../../src/lib/constants.ts)) and persists them immediately.
 - **Empty vs. Uninitialized State**: Clicking **Clear all data** saves `[]` under `expense-tracker:v1:expenses`, so subsequent reloads stay empty rather than re-seeding sample records. Users can reload the 15-item sample dataset at any time via **Load sample data** in the footer (or from the Analytics empty state).
 
-### Validation and Error Recovery
+### Validation, Atomic Persistence, and Cross-Tab Sync
 
-- **Expense validation (`isValidExpense`)**: On load, every parsed array item is checked for string `id`, `YYYY-MM-DD` `date`, finite positive numeric `amount`, valid `ExpenseCategory`, and string `description`. Invalid entries are silently filtered out; non-array payloads return `{ data: [], error: "Stored expense data was malformed and has been reset." }`, and JSON parse or storage access errors return `{ data: [], error: "Unable to read expenses from localStorage." }`.
-- **Visible Error Banner**: Storage read/write failures (such as disabled storage or exceeded browser quota) are surfaced via a dismissible `role="alert"` banner at the top of the main view (`storageError`).
+- **Schema Normalization (`parseStoredExpenses` / `normalizeStoredExpense`)**: On load, every parsed array item is validated for a non-empty trimmed string `id` (deduplicating duplicate IDs, keeping the first valid record), a real UTC calendar `date` in `1900..2100` (`isValidCalendarDate`), a finite numeric `amount` in `(0, 1_000_000]` normalized to 2 decimal places, a valid `ExpenseCategory`, and a trimmed `description` between `1` and `500` characters. Missing, empty, or non-string `createdAt`/`updatedAt` fields are backfilled to `${date}T00:00:00.000Z` for backwards compatibility.
+- **Partial Corruption & Error Recovery**: If some array items are malformed or have duplicate IDs, valid entries are retained and `{ data: valid, error: "Some malformed stored expense records were skipped." }` is returned. Non-array payloads return `{ data: [], error: "Stored expense data was malformed and has been reset." }`, and JSON parse or storage access errors return `{ data: [], error: "Unable to read expenses from localStorage." }`.
+- **Atomic Persistence**: Inside [`useExpenses`](../../src/hooks/useExpenses.ts), `persist(next)` writes to `localStorage` first and updates in-memory state (`expenses` / `expensesRef`) only when the write succeeds. `tryAddExpense`, `updateExpense`, `deleteExpense`, `clearAllExpenses`, and `loadSampleData` return explicit persistence outcomes (`{ expense, saved }` or `boolean`) so [`HomePage`](../../src/app/page.tsx) avoids showing misleading success toasts when storage writes fail.
+- **Cross-Tab Synchronization**: `useExpenses` listens for `window` `"storage"` events targeting `STORAGE_KEY` (as well as `event.key === null` storage-clear events) and reloads normalized data via `parseStoredExpenses` so concurrent browser tabs stay in sync.
+- **Visible Error Banner**: Storage read/write failures (such as disabled storage or exceeded browser quota) and partial-corruption warnings are surfaced via a dismissible `role="alert"` banner at the top of the main view (`storageError`).
 
 ---
 
 ## Formatting & Date Utilities
 
-Shared formatting helpers live in [`src/lib/format.ts`](../../src/lib/format.ts):
+Shared UTC/DST-safe ISO date helpers live in [`src/lib/dates.ts`](../../src/lib/dates.ts) (`isValidIsoCalendarDate`, `getTodayLocalISO`, `offsetIsoDateUTC`, `getIsoMonthStart`, `getIsoMonthKey`, `resolveQuickDateRange`), and shared cached `Intl` formatting helpers live in [`src/lib/format.ts`](../../src/lib/format.ts):
 
 | Function | Signature | Behavior |
 | :--- | :--- | :--- |
-| `formatCurrency` | `(amount: number) => string` | Formats USD currency with 2 decimal places via `Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })`. |
+| `formatCurrency` | `(amount: number) => string` | Formats USD currency with 2 decimal places via a module-cached `Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })`. |
 | `formatCompactCurrency` | `(amount: number) => string` | Uses standard 2-decimal currency below `\$1,000` (by absolute value) and compact notation (e.g., `\$1.2K`) at or above `\$1,000`. |
-| `getTodayISO` | `() => string` | Returns the user's **local** calendar date in `YYYY-MM-DD` format (avoiding UTC off-by-one discrepancies). |
-| `formatDisplayDate` | `(isoDate: string) => string` | Parses `YYYY-MM-DD` as a local date and formats as `Mon D, YYYY` (e.g., `Dec 25, 2026`); falls back to the raw string if malformed. |
-| `getMonthKey` | `(isoDate: string) => string` | Slices `YYYY-MM` from an ISO date string for monthly grouping and trend bucketing. |
+| `getTodayISO` | `() => string` | Delegates to `getTodayLocalISO()` to return the user's **local** calendar date in `YYYY-MM-DD` format (avoiding UTC off-by-one discrepancies). |
+| `formatDisplayDate` | `(isoDate: string) => string` | Validates `YYYY-MM-DD` via `isValidIsoCalendarDate` and formats in UTC (`timeZone: "UTC"`) as `Mon D, YYYY` (e.g., `Dec 25, 2026`); returns the raw string unchanged if invalid. |
+| `getMonthKey` | `(isoDate: string) => string` | Delegates to `getIsoMonthKey(isoDate)` to slice `YYYY-MM` for monthly grouping and trend bucketing. |
 
-> **Legacy Helpers Note**: [`src/lib/format.ts`](../../src/lib/format.ts) also retains `buildExpensesCsv` and `downloadCsv` from the initial baseline commit. Active UI exports no longer call these helpers; all CSV, JSON, and PDF exports flow through [`src/lib/export/`](./export-system.md).
+> **Legacy Helpers Note**: [`src/lib/format.ts`](../../src/lib/format.ts) retains `buildExpensesCsv` and `downloadCsv` for backwards compatibility, delegating cell escaping to `escapeCsvCell` ([`src/lib/export/csv.ts`](../../src/lib/export/csv.ts)) and downloads to `triggerBrowserDownload` ([`src/lib/export/index.ts`](../../src/lib/export/index.ts)). Active UI exports flow directly through [`src/lib/export/`](./export-system.md).
 
 ---
 
