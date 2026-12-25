@@ -9,19 +9,46 @@ import {
   X,
 } from "lucide-react";
 import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
+import { BudgetSettingsModal } from "@/components/budgets/BudgetSettingsModal";
+import { CategoryBudgetsCard } from "@/components/budgets/CategoryBudgetsCard";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { ExportModal } from "@/components/export/ExportModal";
 import { ExpenseFiltersBar } from "@/components/ExpenseFiltersBar";
 import { ExpenseFormModal } from "@/components/ExpenseFormModal";
 import { ExpenseList } from "@/components/ExpenseList";
 import { ActiveTab, Header } from "@/components/Header";
+import { RecurringExpensesPanel } from "@/components/recurring/RecurringExpensesPanel";
+import { RecurringFormModal } from "@/components/recurring/RecurringFormModal";
 import { SpendingCharts } from "@/components/SpendingCharts";
 import { SummaryCards } from "@/components/SummaryCards";
 import { ToastContainer } from "@/components/Toast";
+import { useBudgets } from "@/hooks/useBudgets";
 import { useExpenses } from "@/hooks/useExpenses";
+import { useRecurringExpenses } from "@/hooks/useRecurringExpenses";
 import { useToasts } from "@/hooks/useToasts";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, getMonthKey, getTodayISO } from "@/lib/format";
+import { buildExpenseInputFromRecurring } from "@/lib/recurring";
+import { CategoryBudgetMap } from "@/types/budget";
 import { Expense, ExpenseCategory } from "@/types/expense";
+import {
+  DetectedRecurringCandidate,
+  RecurringExpense,
+  RecurringExpenseFormValues,
+  RecurringExpenseInput,
+} from "@/types/recurring";
+
+const monthLabelFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "long",
+  year: "numeric",
+});
+
+function formatMonthLabel(monthKey: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(2000, 0, 1));
+  utcDate.setUTCFullYear(year, month - 1, 1);
+  return monthLabelFormatter.format(utcDate);
+}
 
 function DashboardSkeleton() {
   return (
@@ -66,13 +93,45 @@ export default function HomePage() {
     analytics,
   } = useExpenses();
 
+  const {
+    budgets,
+    budgetError,
+    dismissBudgetError,
+    saveBudgets,
+  } = useBudgets();
+
+  const {
+    recurringExpenses,
+    recurringError,
+    dismissRecurringError,
+    summary: recurringSummary,
+    detectedCandidates,
+    addRecurring,
+    updateRecurring,
+    deleteRecurring,
+    toggleRecurringActive,
+    markOccurrenceLogged,
+  } = useRecurringExpenses(expenses);
+
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
+  const [isRecurringFormOpen, setIsRecurringFormOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
+  const [editingRecurring, setEditingRecurring] =
+    useState<RecurringExpense | null>(null);
+  const [recurringInitialValues, setRecurringInitialValues] =
+    useState<Partial<RecurringExpenseFormValues> | null>(null);
+  const [recurringToDelete, setRecurringToDelete] =
+    useState<RecurringExpense | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const { toasts, pushToast, dismissToast } = useToasts();
+
+  const todayISO = getTodayISO();
+  const currentMonthKey = getMonthKey(todayISO);
+  const currentMonthLabel = formatMonthLabel(currentMonthKey);
 
   const deferredExpenses = useDeferredValue(filteredExpenses);
   const deferredFilteredTotal = useDeferredValue(analytics.filteredTotal);
@@ -183,6 +242,132 @@ export default function HomePage() {
     [pushToast]
   );
 
+  const handleOpenBudgetModal = useCallback(() => {
+    setIsBudgetModalOpen(true);
+  }, []);
+
+  const handleCloseBudgetModal = useCallback(() => {
+    setIsBudgetModalOpen(false);
+  }, []);
+
+  const handleSaveBudgets = useCallback(
+    (next: CategoryBudgetMap): boolean => {
+      const saved = saveBudgets(next);
+      if (saved) {
+        pushToast("success", "Updated monthly category budgets.");
+      }
+      return saved;
+    },
+    [saveBudgets, pushToast]
+  );
+
+  const handleOpenAddRecurring = useCallback(() => {
+    setEditingRecurring(null);
+    setRecurringInitialValues(null);
+    setIsRecurringFormOpen(true);
+  }, []);
+
+  const handleOpenEditRecurring = useCallback((item: RecurringExpense) => {
+    setEditingRecurring(item);
+    setRecurringInitialValues(null);
+    setIsRecurringFormOpen(true);
+  }, []);
+
+  const handleCloseRecurringForm = useCallback(() => {
+    setIsRecurringFormOpen(false);
+    setEditingRecurring(null);
+    setRecurringInitialValues(null);
+  }, []);
+
+  const handleRecurringFormSubmit = useCallback(
+    (input: RecurringExpenseInput): boolean => {
+      if (editingRecurring) {
+        const updated = updateRecurring(editingRecurring.id, input);
+        if (updated) {
+          pushToast(
+            "success",
+            `Updated recurring rule "${input.description}" (${formatCurrency(input.amount)})`
+          );
+        }
+        return updated;
+      }
+
+      const { saved } = addRecurring(input);
+      if (saved) {
+        pushToast(
+          "success",
+          `Added recurring rule "${input.description}" (${formatCurrency(input.amount)})`
+        );
+      }
+      return saved;
+    },
+    [editingRecurring, updateRecurring, addRecurring, pushToast]
+  );
+
+  const handleCancelDeleteRecurring = useCallback(() => {
+    setRecurringToDelete(null);
+  }, []);
+
+  const handleConfirmDeleteRecurring = useCallback(() => {
+    if (!recurringToDelete) return;
+    const deleted = deleteRecurring(recurringToDelete.id);
+    if (deleted) {
+      pushToast(
+        "info",
+        `Deleted recurring rule "${recurringToDelete.description}"`
+      );
+    }
+    setRecurringToDelete(null);
+  }, [recurringToDelete, deleteRecurring, pushToast]);
+
+  const handleToggleRecurringActive = useCallback(
+    (id: string) => {
+      const target = recurringExpenses.find((item) => item.id === id);
+      const toggled = toggleRecurringActive(id);
+      if (toggled && target) {
+        pushToast(
+          "info",
+          target.isActive
+            ? `Paused recurring rule "${target.description}"`
+            : `Resumed recurring rule "${target.description}"`
+        );
+      }
+    },
+    [recurringExpenses, toggleRecurringActive, pushToast]
+  );
+
+  const handleLogRecurringOccurrence = useCallback(
+    (item: RecurringExpense) => {
+      const expenseInput = buildExpenseInputFromRecurring(item);
+      const { saved } = tryAddExpense(expenseInput);
+      if (saved) {
+        markOccurrenceLogged(item.id);
+        pushToast(
+          "success",
+          `Logged recurring expense "${item.description}" (${formatCurrency(item.amount)})`
+        );
+      }
+    },
+    [tryAddExpense, markOccurrenceLogged, pushToast]
+  );
+
+  const handleTrackDetected = useCallback(
+    (candidate: DetectedRecurringCandidate) => {
+      setEditingRecurring(null);
+      setRecurringInitialValues({
+        description: candidate.description,
+        amount: candidate.averageAmount.toFixed(2),
+        category: candidate.category,
+        frequency: candidate.suggestedFrequency,
+        startDate: candidate.nextEstimatedDate,
+        endDate: "",
+        isActive: true,
+      });
+      setIsRecurringFormOpen(true);
+    },
+    []
+  );
+
   return (
     <div className="flex min-h-screen flex-col">
       <Header
@@ -191,6 +376,7 @@ export default function HomePage() {
         onAddClick={handleOpenAdd}
         onExportClick={handleOpenExport}
         totalCount={expenses.length}
+        dueRecurringCount={recurringSummary.dueCount}
       />
 
       <main className="flex-1">
@@ -217,7 +403,45 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Overview Tab: Summary + Charts + Filterable List */}
+            {/* Budget Storage Error Banner */}
+            {budgetError && (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <p className="flex-1">{budgetError}</p>
+                <button
+                  type="button"
+                  onClick={dismissBudgetError}
+                  className="rounded-lg p-1 text-rose-500 hover:bg-rose-100"
+                  aria-label="Dismiss budget error"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Recurring Expenses Error Banner */}
+            {recurringError && (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <p className="flex-1">{recurringError}</p>
+                <button
+                  type="button"
+                  onClick={dismissRecurringError}
+                  className="rounded-lg p-1 text-rose-500 hover:bg-rose-100"
+                  aria-label="Dismiss recurring expenses error"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Overview Tab: Summary + Budgets + Charts + Filterable List */}
             {activeTab === "overview" && (
               <>
                 <SummaryCards
@@ -228,6 +452,15 @@ export default function HomePage() {
                   monthOverMonthChange={analytics.monthOverMonthChange}
                   averageExpense={analytics.averageExpense}
                   topCategory={analytics.topCategory}
+                />
+
+                <CategoryBudgetsCard
+                  expenses={expenses}
+                  budgets={budgets}
+                  monthKey={currentMonthKey}
+                  monthLabel={currentMonthLabel}
+                  onManageBudgets={handleOpenBudgetModal}
+                  onSelectCategory={handleSelectCategoryFromChart}
                 />
 
                 <SpendingCharts
@@ -249,8 +482,24 @@ export default function HomePage() {
               />
             )}
 
+            {/* Recurring Tab: Recurring Expenses & Pattern Detection */}
+            {activeTab === "recurring" && (
+              <RecurringExpensesPanel
+                recurringExpenses={recurringExpenses}
+                summary={recurringSummary}
+                detectedCandidates={detectedCandidates}
+                referenceDate={todayISO}
+                onAddClick={handleOpenAddRecurring}
+                onEdit={handleOpenEditRecurring}
+                onDelete={setRecurringToDelete}
+                onToggleActive={handleToggleRecurringActive}
+                onLogOccurrence={handleLogRecurringOccurrence}
+                onTrackDetected={handleTrackDetected}
+              />
+            )}
+
             {/* Expenses Section (visible in Overview and Expenses tabs) */}
-            {activeTab !== "analytics" && (
+            {(activeTab === "overview" || activeTab === "expenses") && (
               <section aria-label="Expenses List" className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -360,6 +609,39 @@ export default function HomePage() {
         onClose={handleCloseExport}
         onExportSuccess={handleExportSuccess}
         onExportError={handleExportError}
+      />
+
+      {/* Budget Settings Modal */}
+      <BudgetSettingsModal
+        isOpen={isBudgetModalOpen}
+        budgets={budgets}
+        onClose={handleCloseBudgetModal}
+        onSave={handleSaveBudgets}
+      />
+
+      {/* Recurring Expense Add / Edit Modal */}
+      <RecurringFormModal
+        isOpen={isRecurringFormOpen}
+        editingItem={editingRecurring}
+        initialValues={recurringInitialValues}
+        onClose={handleCloseRecurringForm}
+        onSubmit={handleRecurringFormSubmit}
+      />
+
+      {/* Delete Recurring Rule Confirmation Modal */}
+      <DeleteConfirmModal
+        isOpen={Boolean(recurringToDelete)}
+        title="Delete recurring rule?"
+        description={
+          recurringToDelete
+            ? `Are you sure you want to delete the recurring rule "${recurringToDelete.description}" (${formatCurrency(
+                recurringToDelete.amount
+              )})? Existing logged expenses will not be affected.`
+            : ""
+        }
+        confirmLabel="Delete Rule"
+        onCancel={handleCancelDeleteRecurring}
+        onConfirm={handleConfirmDeleteRecurring}
       />
 
       {/* Toast Notifications */}

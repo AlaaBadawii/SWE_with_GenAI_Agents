@@ -2,7 +2,7 @@
 
 import { Download, Plus, Wallet } from "lucide-react";
 
-export type ActiveTab = "overview" | "analytics" | "expenses";
+export type ActiveTab = "overview" | "analytics" | "expenses" | "recurring";
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -10,6 +10,7 @@ interface HeaderProps {
   onAddClick: () => void;
   onExportClick: () => void;
   totalCount: number;
+  dueRecurringCount?: number;
 }
 
 export function Header({
@@ -18,6 +19,7 @@ export function Header({
   onAddClick,
   onExportClick,
   totalCount,
+  dueRecurringCount = 0,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
@@ -78,6 +80,22 @@ export function Header({
               {totalCount}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => onTabChange("recurring")}
+            className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+              activeTab === "recurring"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Recurring
+            {dueRecurringCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                {dueRecurringCount}
+              </span>
+            )}
+          </button>
         </nav>
 
         {/* Actions */}
@@ -105,11 +123,11 @@ export function Header({
 
       {/* Mobile Tab Switcher */}
       <div className="border-t border-slate-100 px-4 py-2 md:hidden">
-        <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-4 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => onTabChange("overview")}
-            className={`rounded-lg py-1.5 text-center text-sm font-medium transition ${
+            className={`rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
               activeTab === "overview"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600"
@@ -120,7 +138,7 @@ export function Header({
           <button
             type="button"
             onClick={() => onTabChange("analytics")}
-            className={`rounded-lg py-1.5 text-center text-sm font-medium transition ${
+            className={`rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
               activeTab === "analytics"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600"
@@ -131,13 +149,29 @@ export function Header({
           <button
             type="button"
             onClick={() => onTabChange("expenses")}
-            className={`rounded-lg py-1.5 text-center text-sm font-medium transition ${
+            className={`rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
               activeTab === "expenses"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600"
             }`}
           >
             Expenses ({totalCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange("recurring")}
+            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
+              activeTab === "recurring"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600"
+            }`}
+          >
+            <span>Recurring</span>
+            {dueRecurringCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800">
+                {dueRecurringCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
