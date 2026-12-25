@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, X } from "lucide-react";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
 interface DeleteConfirmModalProps {
   isOpen: boolean;
@@ -19,6 +20,8 @@ export function DeleteConfirmModal({
   onCancel,
   onConfirm,
 }: DeleteConfirmModalProps) {
+  const dialogRef = useModalAccessibility({ isOpen, onClose: onCancel });
+
   if (!isOpen) return null;
 
   return (
@@ -31,7 +34,11 @@ export function DeleteConfirmModal({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl focus:outline-none"
+      >
         <div className="flex items-start gap-4">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
             <AlertTriangle className="h-5 w-5" />

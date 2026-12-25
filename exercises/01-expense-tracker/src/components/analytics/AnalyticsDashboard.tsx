@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BarChart2,
   Plus,
@@ -12,6 +12,7 @@ import {
   computeAnalyticsDashboard,
   DEFAULT_ANALYTICS_FILTERS,
 } from "@/lib/analytics";
+import { getTodayISO } from "@/lib/format";
 import { Expense, ExpenseCategory } from "@/types/expense";
 import { AnalyticsFilters, TrendGranularity } from "@/types/analytics";
 import { AnalyticsFiltersBar } from "./AnalyticsFiltersBar";
@@ -36,10 +37,28 @@ export function AnalyticsDashboard({
   const [filters, setFilters] = useState<AnalyticsFilters>(
     DEFAULT_ANALYTICS_FILTERS
   );
+  const [referenceDate, setReferenceDate] = useState<string>(() =>
+    getTodayISO()
+  );
+
+  useEffect(() => {
+    const syncReferenceDate = () => {
+      if (document.visibilityState === "hidden") return;
+      const today = getTodayISO();
+      setReferenceDate((prev) => (prev === today ? prev : today));
+    };
+
+    window.addEventListener("focus", syncReferenceDate);
+    document.addEventListener("visibilitychange", syncReferenceDate);
+    return () => {
+      window.removeEventListener("focus", syncReferenceDate);
+      document.removeEventListener("visibilitychange", syncReferenceDate);
+    };
+  }, []);
 
   const dashboard = useMemo(
-    () => computeAnalyticsDashboard(expenses, filters),
-    [expenses, filters]
+    () => computeAnalyticsDashboard(expenses, filters, referenceDate),
+    [expenses, filters, referenceDate]
   );
 
   const hasActiveFilters =

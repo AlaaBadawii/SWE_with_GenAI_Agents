@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Calendar, DollarSign, FileText, X } from "lucide-react";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { CATEGORY_STYLES } from "@/lib/constants";
 import { getTodayISO } from "@/lib/format";
 import { hasFormErrors, validateExpenseForm } from "@/lib/validation";
@@ -64,14 +65,7 @@ export function ExpenseFormModal({
     setIsSubmitting(false);
   }, [isOpen, editingExpense]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useModalAccessibility({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -124,7 +118,11 @@ export function ExpenseFormModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl focus:outline-none"
+      >
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
@@ -266,7 +264,7 @@ export function ExpenseFormModal({
                 Description <span className="text-rose-500">*</span>
               </label>
               <span className="text-xs text-slate-400">
-                {values.description.trim().length}/140
+                {values.description.length}/140
               </span>
             </div>
             <div className="relative mt-1.5">

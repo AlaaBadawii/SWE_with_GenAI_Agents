@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { BarChart3, PieChart } from "lucide-react";
 import { CATEGORY_STYLES } from "@/lib/constants";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
@@ -27,25 +27,34 @@ export function SpendingCharts({
     null
   );
 
-  const maxMonthly = Math.max(...monthlyTrend.map((m) => m.total), 1);
-  const activeCategories = categoryBreakdown.filter((c) => c.total > 0);
+  const maxMonthly = useMemo(
+    () => Math.max(...monthlyTrend.map((m) => m.total), 1),
+    [monthlyTrend]
+  );
+
+  const activeCategories = useMemo(
+    () => categoryBreakdown.filter((c) => c.total > 0),
+    [categoryBreakdown]
+  );
 
   // Build SVG donut segments
   const radius = 58;
   const circumference = 2 * Math.PI * radius;
-  let cumulativeOffset = 0;
-  const donutSegments = activeCategories.map((item) => {
-    const fraction = totalSpending > 0 ? item.total / totalSpending : 0;
-    const strokeLength = fraction * circumference;
-    const segment = {
-      ...item,
-      strokeDasharray: `${Math.max(strokeLength - 2, 0)} ${circumference}`,
-      strokeDashoffset: -cumulativeOffset,
-      color: CATEGORY_STYLES[item.category].hex,
-    };
-    cumulativeOffset += strokeLength;
-    return segment;
-  });
+  const donutSegments = useMemo(() => {
+    let cumulativeOffset = 0;
+    return activeCategories.map((item) => {
+      const fraction = totalSpending > 0 ? item.total / totalSpending : 0;
+      const strokeLength = fraction * circumference;
+      const segment = {
+        ...item,
+        strokeDasharray: `${Math.max(strokeLength - 2, 0)} ${circumference}`,
+        strokeDashoffset: -cumulativeOffset,
+        color: CATEGORY_STYLES[item.category].hex,
+      };
+      cumulativeOffset += strokeLength;
+      return segment;
+    });
+  }, [activeCategories, totalSpending, circumference]);
 
   const focusedCategory =
     hoveredCategory !== null
