@@ -1,6 +1,6 @@
 # Getting Started with LedgerFlow
 
-**LedgerFlow** is a personal expense tracker that runs directly in your web browser. You can record daily spending, explore visual spending trends, filter transactions, and download reports in CSV, JSON, or PDF—without creating an account or uploading financial data to a server.
+**LedgerFlow** is a personal expense tracker that runs directly in your web browser. You can record daily spending, explore visual spending trends and period comparisons in the Analytics Dashboard, filter transactions, and download reports in CSV, JSON, or PDF—without creating an account or uploading financial data to a server.
 
 ![LedgerFlow Dashboard Overview](../assets/dashboard.png)
 
@@ -8,10 +8,10 @@
 
 ## First Visit & Sample Data
 
-When you open LedgerFlow for the first time, it automatically loads **15 sample expenses** spanning the past ~98 days so you can explore the charts, filters, and export tools right away.
+When you open LedgerFlow for the first time, it automatically loads **15 sample expenses** spanning the past ~98 days so you can explore the charts, analytics, filters, and export tools right away.
 
 - To start fresh with your own expenses, scroll to the footer at the bottom of the page and click **Clear all data**, then confirm in the dialog.
-- To restore the sample dataset at any time, click **Load sample data** in the footer. (Note: loading sample data replaces your current expense list.)
+- To restore the sample dataset at any time, click **Load sample data** in the footer (or in the Analytics empty state). *(Note: loading sample data replaces your current expense list.)*
 
 ---
 
@@ -19,19 +19,18 @@ When you open LedgerFlow for the first time, it automatically loads **15 sample 
 
 ### Sticky Header
 
-At the top of the screen, the header provides quick access to every primary action:
+At the top of the screen, the header provides quick access to every primary view and action:
 
-- **Dashboard / Expenses tabs**:
-  - **Dashboard** displays your 4 summary KPI cards, both spending charts, and the filterable Transactions list below.
+- **Dashboard / Analytics / Expenses tabs**:
+  - **Dashboard** displays your 4 overview summary KPI cards, both overview spending charts, and the filterable Transactions list below.
+  - **Analytics** opens the dedicated **Spending Analytics** workspace with date-range presets, multi-category filters, adaptive spending-over-time charts, period-over-period comparisons, highest-spending category rankings, and automated spending insights. See [Using the Analytics Dashboard](./analytics-dashboard.md).
   - **Expenses** (with a live badge showing your total expense count) hides the summary cards and charts so you can focus directly on searching, filtering, editing, and reviewing all transactions.
-- **Export split button**:
-  - Click **Export** to open the full **Export Expense Report** slide-over drawer.
-  - Click the **chevron (`v`)** next to **Export** for one-click **Quick CSV** downloads.
+- **Export**: Opens the **Export Expenses** modal to configure and download CSV, JSON, or PDF files. See [Exporting Data & Reports](./exporting-data.md).
 - **+ Add Expense**: Opens the modal form to record a new expense.
 
 ---
 
-## Reading the Dashboard
+## Reading the Dashboard Overview
 
 ### 1. Summary KPI Cards
 
@@ -57,7 +56,7 @@ Four cards summarize your entire recorded expense history (all expenses, regardl
 
 ## Privacy & Local Browser Storage
 
-All expenses and export history entries are saved locally in your browser's `localStorage`:
+All recorded expenses are saved locally in your browser's `localStorage`:
 
 - **No cloud sync**: Data stays on the device and browser profile where you entered it.
 - **Browser data clearing**: Clearing site data / local storage for the app's origin will remove your stored expenses. Use [Exporting Data & Reports](./exporting-data.md) periodically to save CSV, JSON, or PDF backups to your computer.
@@ -68,4 +67,5 @@ All expenses and export history entries are saved locally in your browser's `loc
 ## Next Steps
 
 - [Managing Expenses](./managing-expenses.md) — Add, edit, delete, search, filter, and sort transactions.
-- [Exporting Data & Reports](./exporting-data.md) — Download Quick CSVs or build custom CSV, JSON, and PDF reports.
+- [Using the Analytics Dashboard](./analytics-dashboard.md) — Analyze trends over time, compare periods, and review actionable spending insights.
+- [Exporting Data & Reports](./exporting-data.md) — Export all or filtered expenses to CSV, JSON, or PDF with optional financial summaries.

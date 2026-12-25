@@ -1,75 +1,60 @@
 # Exporting Data & Reports
 
-LedgerFlow lets you download your expenses locally as **CSV**, **JSON**, or print-ready **PDF** reports—either in a single click from the header or with full customization and live preview in the **Export Expense Report** drawer.
+LedgerFlow lets you download your expenses locally as **CSV** spreadsheets, **JSON** datasets, or formatted **PDF** financial reports from the **Export Expenses** modal.
 
 All file generation happens inside your browser; no expense data is sent over the network.
 
----
-
-## Option 1: One-Click Quick CSV Export
-
-Use the dropdown chevron (`v`) on the right side of the **Export** button in the header for instant CSV downloads:
-
-- **Quick CSV (All)**: Immediately downloads all recorded expenses sorted newest-first as `ledgerflow-expenses-YYYY-MM-DD.csv`.
-- **Quick CSV (Filtered)**: Appears automatically whenever dashboard filters (search, category, or date range) are active, downloading only the matching expenses as `ledgerflow-filtered-expenses-YYYY-MM-DD.csv`.
-
-Quick CSV files include a UTF-8 BOM for clean opening in Microsoft Excel and neutralize spreadsheet formula triggers (`=`, `+`, `-`, `@`) for security. Every Quick CSV download is also recorded in your local **Export History**.
+![Export Expenses Modal](../assets/export-modal.png)
 
 ---
 
-## Option 2: Advanced Export Drawer
+## Opening the Export Modal
 
-Click the primary **Export** button in the header (or choose **Advanced Export...** from the dropdown menu) to open the slide-over **Export Expense Report** drawer.
+Click the **Export** button in the top-right header from any tab (**Dashboard**, **Analytics**, or **Expenses**) to open the **Export Expenses** dialog.
 
-![Export Expense Report Drawer](../assets/export-drawer.png)
-
-### Step-by-Step Workflow
-
-1. **Choose a Report Template (Step 1)**
-   - **Detailed Ledger** *(Standard)*: Itemized transaction list sorted newest-first (`Date`, `Category`, `Description`, `Amount (USD)`).
-   - **Tax Report** *(CPA Ready)*: Chronological ledger sorted oldest-first with an added `Tax Tag` column (`Meals & Sustenance`, `Travel & Commute`, `Discretionary / Client`, `Supplies & Equipment`, `Utilities & Communications`, `Miscellaneous`).
-   - **Monthly Summary** *(Executive)*: Month-by-month rollup (`Month`, `Transactions`, `Total Spend`, `Avg Transaction`, `Top Category`).
-   - **Category Analysis** *(Analytics)*: Breakdown across all 6 categories sorted by spend (`Category`, `Transactions`, `Total Spend`, `Share (%)`, `Average`, `Max Expense`).
-
-2. **Select an Export Format (Step 2)**
-   - **CSV (`.csv`)**: Spreadsheet-ready with UTF-8 BOM and formula-injection protection.
-   - **JSON (`.json`)**: Structured `{ meta, records }` payload with export timestamp, applied filters, summary totals, and typed records for backups or scripts.
-   - **PDF (`.pdf`)**: Multi-page US Letter document with header banner, 3 KPI summary cards, zebra-striped table, right-aligned currency columns, and page numbers.
-
-3. **Filter by Date Range (Step 3)**
-   - Enter custom **Start Date** and/or **End Date**, or click a preset: **All Dates**, **This Month**, **Last 30d**, **Last 90d**, or **This Year**.
-   - If you already filtered the main dashboard, click **Use dashboard filters** to copy your active dashboard date range and category directly into the export configuration. (Note: free-text search queries are not copied into the drawer; use **Quick CSV (Filtered)** if you want to export a text search.)
-
-4. **Filter by Categories (Step 4)**
-   - Toggle any combination of the 6 categories. Each category button shows a live count of matching expenses within your selected date range.
-   - Use **All** or **None** to toggle every category at once.
-
-5. **Configure File Options (Step 5)**
-   - **Custom Filename**: Edit the filename without typing an extension—LedgerFlow sanitizes invalid characters automatically and appends `.csv`, `.json`, or `.pdf`. Switching templates updates the default filename automatically unless you have typed a custom name.
-   - **Include total summary row** *(CSV and PDF only)*: Appends a `TOTAL` summary footer row at the bottom of the report.
-
-6. **Inspect the Live Preview**
-   - Top KPI cards show **Expenses Included**, **Total Amount**, and **Exact File Size** in real time.
-   - Switch between **Table** (displays up to the first 50 output rows) and **`<FORMAT>` Output** (raw CSV/JSON text preview truncated at 200 lines / 50 KB for responsiveness, or a PDF layout overview card). The downloaded file always contains all matching rows.
-
-7. **Download**
-   - Click **Export N Expenses** in the bottom-right footer. The file downloads immediately, an inline green confirmation appears in the footer, and a toast confirms the filename and file size.
-   - Click **Reset** in the drawer header at any time to restore default export settings.
+> **Automatic filter pre-fill**: If you currently have a category or date range active in the Dashboard/Expenses filter bar, LedgerFlow automatically switches the export scope to **Filter by Date & Category**, copies your active category, date bounds, and sort order, and displays a **Pre-filled from active filters** badge. *(Note: free-text search queries are not carried into the export modal.)*
 
 ---
 
-## Viewing & Clearing Export History
+## Step-by-Step Export Workflow
 
-Inside the Export Drawer, switch the top tab from **Export** to **History** to view a local log of up to **40** recent downloads (from both Quick CSV and the Export Drawer), including template name, format badge, source, filename, timestamp, record count, total amount, and file size.
+1. **Choose an Export Format (Step 1)**
+   - **CSV (`Spreadsheet`)**: Standard comma-separated spreadsheet compatible with Microsoft Excel, Apple Numbers, and Google Sheets. Includes `Date`, `Category`, `Description`, `Amount (USD)`, `Expense ID`, `Created At`, and `Updated At` columns, plus built-in formula-injection neutralization (`=`, `+`, `-`, `@` values are safely prefixed with `'`).
+   - **JSON (`Structured`)**: Machine-readable `schemaVersion: "1.0"` document containing `exportedAt`, `currency` (`USD`), active `filters`, optional `summary`, and the full typed `expenses` array for backups or scripts.
+   - **PDF (`Report`)**: Print-ready multi-page US Letter report with an indigo LedgerFlow header banner, filter scope strip, optional 4-card Financial Summary and color-coded Category Breakdown table, wrapped Expense Details table, grand total footer, and `Page X of Y` numbering.
 
-- Click **Clear History** to remove all recorded history entries from browser `localStorage`. (This only clears the history log; it does not delete your expenses or previously downloaded files.)
+2. **Choose a Data Scope (Step 2)**
+   - **All Expenses**: Includes every recorded expense regardless of date or category.
+   - **Filter by Date & Category**:
+     - **Date Range**: Enter **From date** and/or **To date**, or click a quick preset (**All dates**, **This month**, **Last 30d**, **Last 90d**).
+     - **Categories**: Click **All Categories** or toggle any combination of the 6 categories (`Food`, `Transportation`, `Entertainment`, `Shopping`, `Bills`, `Other`).
+     - Click **Reset filters** at any time to clear date and category filters inside the modal.
+
+3. **Set Sort Order & Optional Custom Filename**
+   - **Sort Order**: Order exported rows by **Newest first**, **Oldest first**, **Highest amount**, or **Lowest amount**.
+   - **Custom Filename (optional)**: Leave blank to let LedgerFlow generate a descriptive filename automatically (for example, `ledgerflow-expenses-all-2026-12-25.csv` or `ledgerflow-expenses-food-2026-12-01_to_2026-12-25-2026-12-25.pdf`). If you enter a custom name (up to 80 characters), LedgerFlow strips unsafe characters and appends the correct `.csv`, `.json`, or `.pdf` extension automatically.
+
+4. **Include Financial Summary & Category Breakdown**
+   - Checked by default. Leave enabled to embed totals, average/min/max amounts, date coverage, top category, and per-category spending totals in your **CSV**, **JSON**, or **PDF** export. Uncheck it if you only want the raw expense records.
+
+5. **Review the Live Export Preview**
+   - Confirm the resolved filename badge and the 4 preview tiles (**Records**, **Total Spending**, **Average**, **Top Category**).
+
+6. **Download**
+   - Click **Download CSV**, **Download JSON**, or **Download PDF** in the bottom-right footer.
+   - **Expected outcome**: Your browser downloads the file immediately, the modal closes, and a green toast confirms the exported expense count, filename, and file size.
+
+> **Tip**: Press `Escape` or click outside the dialog at any time to close without exporting.
 
 ---
 
 ## Troubleshooting & Notes
 
-- **Export button is disabled**: Check that you have at least one expense recorded, at least one category selected, a valid date range (Start Date on or before End Date), and at least one expense matching your filters.
-- **Accented or non-English characters in PDF**: Standard Latin accents (such as `Café`) are transliterated cleanly (`Cafe`), and `€`/`£`/`¥` are rendered as `EUR`/`GBP`/`JPY`. Non-Latin scripts (such as Arabic, Chinese, or emoji) appear as `?` in PDFs; choose **CSV** or **JSON** to preserve full Unicode text.
+- **Download button is disabled**: Check for one of three conditions:
+  1. You have no recorded expenses yet (add an expense or click **Load sample data** in the footer).
+  2. Your custom **From date** is later than **To date** (fix the highlighted date field).
+  3. Zero expenses match your selected date range and categories (use the inline **Reset filters** or **Export all** buttons in the preview box).
+- **Accented or non-English characters in PDF**: Standard Latin accents (such as `Café`) are transliterated cleanly (`Cafe`), and smart quotes/dashes are normalized to ASCII. Non-Latin scripts (such as Arabic, CJK, or emoji) are omitted in PDF output; choose **CSV** or **JSON** to preserve full UTF-8 text.
 
 ---
 
@@ -77,4 +62,5 @@ Inside the Export Drawer, switch the top tab from **Export** to **History** to v
 
 - [Getting Started with LedgerFlow](./getting-started.md)
 - [Managing Expenses](./managing-expenses.md)
-- [Hybrid Export System Reference (Developer)](../dev/export-system.md)
+- [Using the Analytics Dashboard](./analytics-dashboard.md)
+- [Modular Data Export System Reference (Developer)](../dev/export-system.md)

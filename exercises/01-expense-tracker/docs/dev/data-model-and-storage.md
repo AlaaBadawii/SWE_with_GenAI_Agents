@@ -6,7 +6,7 @@ This document describes the TypeScript domain types, form validation rules, form
 
 ## Core Domain Types
 
-All core expense domain types are defined in [`src/types/expense.ts`](../../src/types/expense.ts).
+All core expense domain types are defined in [`src/types/expense.ts`](../../src/types/expense.ts). Feature-specific contracts for analytics and data export live in [`src/types/analytics.ts`](../../src/types/analytics.ts) and [`src/lib/export/types.ts`](../../src/lib/export/types.ts) respectively.
 
 ### Categories
 
@@ -52,17 +52,22 @@ export interface Expense {
 - **Amount Rounding**: On create and update, amounts are rounded to 2 decimal places via `Math.round(input.amount * 100) / 100`.
 - **Description Trimming**: Leading and trailing whitespace is trimmed before persisting.
 
-### Filtering, Sorting, and Analytics Types
+### Filtering, Sorting, and Overview Types (`src/types/expense.ts`)
 
 | Interface / Type | Purpose |
 | :--- | :--- |
 | `ExpenseFormValues` | Controlled string-backed form inputs (`date`, `amount`, `category`, `description`). |
 | `ExpenseFormErrors` | Optional per-field validation error messages. |
-| `SortOption` | `"date-desc" \| "date-asc" \| "amount-desc" \| "amount-asc"`. |
-| `ExpenseFilters` | Active dashboard/list filters (`search`, `category`, `startDate`, `endDate`, `sortBy`). Default values live in `DEFAULT_FILTERS` ([`src/hooks/useExpenses.ts`](../../src/hooks/useExpenses.ts)). |
-| `CategorySummary` | Aggregated per-category metrics (`category`, `total`, `count`, `percentage`). |
-| `MonthlyPoint` | Single bucket in the 6-month trend (`key` as `YYYY-MM`, `label`, `fullLabel`, `total`, `count`). |
+| `SortOption` | `"date-desc" \| "date-asc" \| "amount-desc" \| "amount-asc"`. Shared by both the transaction list (`useExpenses`) and the export engine (`src/lib/export/filters.ts`). |
+| `ExpenseFilters` | Active overview/list filters (`search`, `category`, `startDate`, `endDate`, `sortBy`). Default values live in `DEFAULT_FILTERS` ([`src/hooks/useExpenses.ts`](../../src/hooks/useExpenses.ts)). |
+| `CategorySummary` | Aggregated per-category metrics (`category`, `total`, `count`, `percentage`). Reused by overview charts and `ExportSummary`. |
+| `MonthlyPoint` | Single bucket in the overview 6-month trend (`key` as `YYYY-MM`, `label`, `fullLabel`, `total`, `count`). |
 | `ToastMessage` | Transient notification payload (`id`, `type: "success" \| "error" \| "info"`, `message`). |
+
+### Analytics & Export Domain Types
+
+- **Analytics Types** ([`src/types/analytics.ts`](../../src/types/analytics.ts)): Defines `DateRangePreset`, `TrendGranularity`, `ResolvedGranularity`, `AnalyticsFilters`, `DateRangeWindow`, `AnalyticsKpis`, `CategoryAnalyticsItem`, `TrendBucket`, `TrendSeries`, `ComparisonStatus`, `PeriodMetricsSnapshot`, `CategoryShift`, `PeriodComparison`, `InsightTone`, `InsightKind`, `SpendingInsight`, and `AnalyticsDashboardData`. See [Analytics Dashboard Reference](./analytics-dashboard.md).
+- **Export Types** ([`src/lib/export/types.ts`](../../src/lib/export/types.ts)): Defines `ExportFormat`, `ExportScope`, `ExportFilterCriteria`, `ExportOptions`, `ExportValidationErrorCode`, `ExportValidationError`, `ExportSummary`, `ExportPayload`, and `ExportResult`. See [Modular Data Export System Reference](./export-system.md).
 
 ---
 
@@ -81,24 +86,22 @@ Validation is implemented as pure functions `validateExpenseForm` and `hasFormEr
 
 ## Persistence (`localStorage`)
 
-LedgerFlow has no backend server or database; all application state is persisted locally in browser `localStorage` across two keys.
+LedgerFlow has no backend server or database; all persisted application state lives in a single browser `localStorage` key. Analytics and export filter selections are ephemeral UI state and are not persisted across reloads.
 
 | Key | Constant & Module | Schema | Retention / Cap |
 | :--- | :--- | :--- | :--- |
 | `expense-tracker:v1:expenses` | `STORAGE_KEY` in [`src/lib/constants.ts`](../../src/lib/constants.ts); read/written in [`src/lib/storage.ts`](../../src/lib/storage.ts) | `Expense[]` JSON array | Uncapped (bounded by browser `localStorage` quota) |
-| `expense-tracker:v2:export-history` | `EXPORT_HISTORY_STORAGE_KEY` in [`src/lib/export/historyStorage.ts`](../../src/lib/export/historyStorage.ts) | `ExportHistoryEntry[]` JSON array | Capped at `MAX_HISTORY_ENTRIES = 40` most recent entries |
 
 ### Hydration & First-Visit Seeding
 
-- **SSR Safety**: Both [`loadExpensesFromStorage`](../../src/lib/storage.ts) and [`loadExportHistory`](../../src/lib/export/historyStorage.ts) check `typeof window === "undefined"` and are only called inside client `useEffect` hooks (`useExpenses` and `useExportHistory`), preventing React hydration mismatches.
-- **First-Visit Sample Seeding**: When `localStorage.getItem("expense-tracker:v1:expenses")` returns `null` (first visit or cleared storage key), `useExpenses` generates 15 sample expenses spanning the last 98 days via `createSampleExpenses()` ([`src/lib/constants.ts`](../../src/lib/constants.ts)) and persists them immediately.
-- **Empty vs. Uninitialized State**: Clicking **Clear all data** saves `[]` under `expense-tracker:v1:expenses`, so subsequent reloads stay empty rather than re-seeding sample records. Users can reload the 15-item sample dataset at any time via **Load sample data** in the footer.
+- **SSR Safety**: [`loadExpensesFromStorage`](../../src/lib/storage.ts) and [`saveExpensesToStorage`](../../src/lib/storage.ts) check `typeof window === "undefined"`, and loading runs inside a client `useEffect` in `useExpenses`, preventing React hydration mismatches.
+- **First-Visit Sample Seeding**: When `localStorage.getItem("expense-tracker:v1:expenses")` returns `null` (first visit or deleted storage key), `useExpenses` generates 15 sample expenses spanning the last 98 days via `createSampleExpenses()` ([`src/lib/constants.ts`](../../src/lib/constants.ts)) and persists them immediately.
+- **Empty vs. Uninitialized State**: Clicking **Clear all data** saves `[]` under `expense-tracker:v1:expenses`, so subsequent reloads stay empty rather than re-seeding sample records. Users can reload the 15-item sample dataset at any time via **Load sample data** in the footer (or from the Analytics empty state).
 
 ### Validation and Error Recovery
 
-- **Expense validation (`isValidExpense`)**: On load, every parsed array item is checked for string `id`, `YYYY-MM-DD` `date`, finite positive numeric `amount`, valid `ExpenseCategory`, and string `description`. Invalid entries are silently filtered out; non-array payloads or JSON parse errors return `{ data: [], error: ... }`.
-- **History validation (`isValidHistoryEntry`)**: Validates every field of `ExportHistoryEntry`, including membership in `VALID_FORMATS` (`csv`, `json`, `pdf`), `VALID_TEMPLATES` (`detailed`, `tax-report`, `monthly-summary`, `category-analysis`), finite numeric fields, and `source` (`"quick" | "drawer"`).
-- **Visible Error Banners**: Storage read/write failures (such as disabled storage or exceeded browser quota) are surfaced via dismissible `role="alert"` banners—in the main dashboard for expense storage errors (`storageError`) and inside the Export History tab for history errors (`historyError`).
+- **Expense validation (`isValidExpense`)**: On load, every parsed array item is checked for string `id`, `YYYY-MM-DD` `date`, finite positive numeric `amount`, valid `ExpenseCategory`, and string `description`. Invalid entries are silently filtered out; non-array payloads return `{ data: [], error: "Stored expense data was malformed and has been reset." }`, and JSON parse or storage access errors return `{ data: [], error: "Unable to read expenses from localStorage." }`.
+- **Visible Error Banner**: Storage read/write failures (such as disabled storage or exceeded browser quota) are surfaced via a dismissible `role="alert"` banner at the top of the main view (`storageError`).
 
 ---
 
@@ -109,15 +112,18 @@ Shared formatting helpers live in [`src/lib/format.ts`](../../src/lib/format.ts)
 | Function | Signature | Behavior |
 | :--- | :--- | :--- |
 | `formatCurrency` | `(amount: number) => string` | Formats USD currency with 2 decimal places via `Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })`. |
-| `formatCompactCurrency` | `(amount: number) => string` | Uses standard 2-decimal currency below `$1,000` and compact notation (e.g., `$1.2K`) at or above `$1,000`. |
+| `formatCompactCurrency` | `(amount: number) => string` | Uses standard 2-decimal currency below `\$1,000` (by absolute value) and compact notation (e.g., `\$1.2K`) at or above `\$1,000`. |
 | `getTodayISO` | `() => string` | Returns the user's **local** calendar date in `YYYY-MM-DD` format (avoiding UTC off-by-one discrepancies). |
-| `formatDisplayDate` | `(isoDate: string) => string` | Parses `YYYY-MM-DD` as a local date and formats as `Mon D, YYYY` (e.g., `Dec 23, 2026`); falls back to the raw string if malformed. |
+| `formatDisplayDate` | `(isoDate: string) => string` | Parses `YYYY-MM-DD` as a local date and formats as `Mon D, YYYY` (e.g., `Dec 25, 2026`); falls back to the raw string if malformed. |
 | `getMonthKey` | `(isoDate: string) => string` | Slices `YYYY-MM` from an ISO date string for monthly grouping and trend bucketing. |
+
+> **Legacy Helpers Note**: [`src/lib/format.ts`](../../src/lib/format.ts) also retains `buildExpensesCsv` and `downloadCsv` from the initial baseline commit. Active UI exports no longer call these helpers; all CSV, JSON, and PDF exports flow through [`src/lib/export/`](./export-system.md).
 
 ---
 
 ## Related Documentation
 
 - [Architecture Overview](./architecture.md)
-- [Hybrid Export System Reference](./export-system.md)
-- [Developer Getting Started](./getting-started.md)
+- [Analytics Dashboard Reference](./analytics-dashboard.md)
+- [Modular Data Export System Reference](./export-system.md)
+- [Developer Getting Started & Testing](./getting-started.md)

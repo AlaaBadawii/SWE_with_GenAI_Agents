@@ -81,4 +81,5 @@ Directly above the transaction rows, LedgerFlow shows:
 ## Related Guides
 
 - [Getting Started with LedgerFlow](./getting-started.md)
+- [Using the Analytics Dashboard](./analytics-dashboard.md)
 - [Exporting Data & Reports](./exporting-data.md)
