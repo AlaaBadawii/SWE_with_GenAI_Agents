@@ -1,0 +1,358 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  computeAnalyticsDashboard,
+  DEFAULT_ANALYTICS_FILTERS,
+} from "@/lib/analytics";
+import {
+  computeExportSummary,
+  DEFAULT_EXPORT_FILTERS,
+  filterExpensesForExport,
+  generateExport,
+  type ExportFilterCriteria,
+  type ExportFormat,
+} from "@/lib/export";
+import type { AnalyticsFilters } from "@/types/analytics";
+import type { Expense, ExpenseCategory } from "@/types/expense";
+
+function makeExpense(
+  overrides: Partial<Expense> & {
+    id: string;
+    date: string;
+    amount: number;
+    category: ExpenseCategory;
+  }
+): Expense {
+  return {
+    description: `${overrides.category} expense (${overrides.id})`,
+    createdAt: `${overrides.date}T12:00:00.000Z`,
+    updatedAt: `${overrides.date}T12:00:00.000Z`,
+    ...overrides,
+  };
+}
+
+const REFERENCE_DATE = "2026-12-25";
+
+const SHARED_EXPENSES: Expense[] = [
+  makeExpense({
+    id: "exp-1",
+    date: "2026-12-24",
+    amount: 45.5,
+    category: "Food",
+    description: "Holiday dinner groceries",
+  }),
+  makeExpense({
+    id: "exp-2",
+    date: "2026-12-20",
+    amount: 129.99,
+    category: "Bills",
+    description: "Monthly fiber internet",
+  }),
+  makeExpense({
+    id: "exp-3",
+    date: "2026-12-12",
+    amount: 32.25,
+    category: "Transportation",
+    description: "Airport shuttle",
+  }),
+  makeExpense({
+    id: "exp-4",
+    date: "2026-12-03",
+    amount: 18.75,
+    category: "Food",
+    description: "Coffee & lunch",
+  }),
+  makeExpense({
+    id: "exp-5",
+    date: "2026-11-28",
+    amount: 210.0,
+    category: "Shopping",
+    description: "Winter coat",
+  }),
+  makeExpense({
+    id: "exp-6",
+    date: "2026-11-15",
+    amount: 64.51,
+    category: "Entertainment",
+    description: "Concert tickets",
+  }),
+  makeExpense({
+    id: "exp-7",
+    date: "2026-10-10",
+    amount: 95.0,
+    category: "Bills",
+    description: "Electric utility bill",
+  }),
+];
+
+describe("Analytics & Data Export Integration", () => {
+  it("computes identical financial totals, counts, averages, and category breakdowns on the full dataset", () => {
+    const analytics = computeAnalyticsDashboard(
+      SHARED_EXPENSES,
+      DEFAULT_ANALYTICS_FILTERS,
+      REFERENCE_DATE
+    );
+    const exportSummary = computeExportSummary(SHARED_EXPENSES);
+
+    assert.equal(analytics.hasAnyExpenses, true);
+    assert.equal(analytics.hasFilteredExpenses, true);
+    assert.equal(exportSummary.totalExpenses, analytics.kpis.transactionCount);
+    assert.equal(exportSummary.totalAmount, analytics.kpis.totalSpending);
+    assert.equal(
+      Number(exportSummary.averageAmount.toFixed(2)),
+      Number(analytics.kpis.averageTransaction.toFixed(2))
+    );
+    assert.equal(
+      exportSummary.maxAmount,
+      analytics.kpis.largestExpense?.amount ?? 0
+    );
+    assert.equal(
+      exportSummary.topCategory?.category,
+      analytics.topCategories[0]?.category
+    );
+
+    const exportByCategory = new Map(
+      exportSummary.categoryBreakdown.map((item) => [item.category, item])
+    );
+    for (const analyticsCat of analytics.topCategories) {
+      const exportCat = exportByCategory.get(analyticsCat.category);
+      assert.ok(exportCat, `Expected category ${analyticsCat.category} in export summary`);
+      assert.equal(exportCat.total, analyticsCat.total);
+      assert.equal(exportCat.count, analyticsCat.count);
+      assert.equal(
+        Number(exportCat.percentage.toFixed(1)),
+        Number(analyticsCat.percentage.toFixed(1))
+      );
+    }
+  });
+
+  it("filters identically for custom date ranges and multi-category selections", () => {
+    const startDate = "2026-11-20";
+    const endDate = "2026-12-24";
+    const categories: ExpenseCategory[] = ["Food", "Bills"];
+
+    const analyticsFilters: AnalyticsFilters = {
+      preset: "custom",
+      startDate,
+      endDate,
+      categories,
+      granularity: "auto",
+    };
+
+    const exportFilters: ExportFilterCriteria = {
+      scope: "filtered",
+      startDate,
+      endDate,
+      categories,
+      sortBy: "date-desc",
+    };
+
+    const analytics = computeAnalyticsDashboard(
+      SHARED_EXPENSES,
+      analyticsFilters,
+      REFERENCE_DATE
+    );
+    const exportedExpenses = filterExpensesForExport(
+      SHARED_EXPENSES,
+      exportFilters
+    );
+
+    const analyticsIds = analytics.filteredExpenses.map((e) => e.id).sort();
+    const exportIds = exportedExpenses.map((e) => e.id).sort();
+
+    assert.deepEqual(exportIds, analyticsIds);
+    assert.equal(exportedExpenses.length, 3);
+
+    const jsonResult = generateExport(
+      SHARED_EXPENSES,
+      {
+        format: "json",
+        filters: exportFilters,
+        includeSummary: true,
+      },
+      new Date("2026-12-25T10:00:00.000Z")
+    );
+
+    assert.equal(jsonResult.ok, true);
+    if (!jsonResult.ok) return;
+
+    const parsed = JSON.parse(jsonResult.payload.content as string);
+    assert.equal(parsed.summary.totalAmount, analytics.kpis.totalSpending);
+    assert.equal(parsed.summary.totalExpenses, analytics.kpis.transactionCount);
+    assert.equal(parsed.expenses.length, analytics.filteredExpenses.length);
+  });
+
+  it("exports analytics preset slices (30d and this-month) cleanly to CSV, JSON, and PDF", () => {
+    const presets: Array<AnalyticsFilters["preset"]> = ["30d", "this-month"];
+    const formats: ExportFormat[] = ["csv", "json", "pdf"];
+
+    for (const preset of presets) {
+      const analytics = computeAnalyticsDashboard(
+        SHARED_EXPENSES,
+        {
+          preset,
+          startDate: "",
+          endDate: "",
+          categories: [],
+          granularity: "auto",
+        },
+        REFERENCE_DATE
+      );
+
+      assert.ok(analytics.effectiveRange, `Expected effectiveRange for preset ${preset}`);
+
+      const exportFilters: ExportFilterCriteria = {
+        scope: "filtered",
+        startDate: analytics.effectiveRange.startDate,
+        endDate: analytics.effectiveRange.endDate,
+        categories: [],
+        sortBy: "date-desc",
+      };
+
+      for (const format of formats) {
+        const result = generateExport(
+          SHARED_EXPENSES,
+          {
+            format,
+            filters: exportFilters,
+            includeSummary: true,
+          },
+          new Date("2026-12-25T10:00:00.000Z")
+        );
+
+        assert.equal(
+          result.ok,
+          true,
+          `Expected ${format} export to succeed for preset ${preset}`
+        );
+        if (!result.ok) continue;
+
+        assert.equal(
+          result.payload.expenseCount,
+          analytics.kpis.transactionCount
+        );
+        assert.equal(
+          result.payload.summary.totalAmount,
+          analytics.kpis.totalSpending
+        );
+        assert.ok(result.payload.sizeBytes > 0);
+
+        if (format === "pdf") {
+          assert.ok(result.payload.content instanceof Uint8Array);
+          const header = new TextDecoder().decode(
+            result.payload.content.slice(0, 8)
+          );
+          assert.match(header, /^%PDF-1\./);
+        }
+      }
+    }
+  });
+
+  it("handles empty datasets, unmatched filters, and inverted date ranges safely in both modules", () => {
+    // 1. Empty dataset
+    const emptyAnalytics = computeAnalyticsDashboard(
+      [],
+      DEFAULT_ANALYTICS_FILTERS,
+      REFERENCE_DATE
+    );
+    const emptyExport = generateExport([], {
+      format: "csv",
+      filters: DEFAULT_EXPORT_FILTERS,
+      includeSummary: true,
+    });
+    assert.equal(emptyAnalytics.hasAnyExpenses, false);
+    assert.equal(emptyExport.ok, false);
+    if (!emptyExport.ok) {
+      assert.equal(emptyExport.errors[0].code, "EMPTY_DATASET");
+    }
+
+    // 2. Unmatched filter window
+    const unmatchedAnalytics = computeAnalyticsDashboard(
+      SHARED_EXPENSES,
+      {
+        preset: "custom",
+        startDate: "2025-01-01",
+        endDate: "2025-01-31",
+        categories: [],
+        granularity: "auto",
+      },
+      REFERENCE_DATE
+    );
+    const unmatchedExport = generateExport(SHARED_EXPENSES, {
+      format: "json",
+      filters: {
+        scope: "filtered",
+        startDate: "2025-01-01",
+        endDate: "2025-01-31",
+        categories: [],
+        sortBy: "date-desc",
+      },
+      includeSummary: true,
+    });
+    assert.equal(unmatchedAnalytics.hasAnyExpenses, true);
+    assert.equal(unmatchedAnalytics.hasFilteredExpenses, false);
+    assert.equal(unmatchedExport.ok, false);
+    if (!unmatchedExport.ok) {
+      assert.equal(unmatchedExport.errors[0].code, "EMPTY_DATASET");
+    }
+
+    // 3. Inverted date range
+    const invertedAnalytics = computeAnalyticsDashboard(
+      SHARED_EXPENSES,
+      {
+        preset: "custom",
+        startDate: "2026-12-25",
+        endDate: "2026-12-01",
+        categories: [],
+        granularity: "auto",
+      },
+      REFERENCE_DATE
+    );
+    const invertedExport = generateExport(SHARED_EXPENSES, {
+      format: "pdf",
+      filters: {
+        scope: "filtered",
+        startDate: "2026-12-25",
+        endDate: "2026-12-01",
+        categories: [],
+        sortBy: "date-desc",
+      },
+      includeSummary: true,
+    });
+    assert.equal(invertedAnalytics.isInvalidDateRange, true);
+    assert.equal(invertedExport.ok, false);
+    if (!invertedExport.ok) {
+      assert.equal(invertedExport.errors[0].code, "DATE_RANGE_INVERTED");
+    }
+  });
+
+  it("does not mutate shared expense inputs across sequential analytics and export runs", () => {
+    const snapshot = structuredClone(SHARED_EXPENSES);
+
+    computeAnalyticsDashboard(
+      SHARED_EXPENSES,
+      {
+        preset: "90d",
+        startDate: "",
+        endDate: "",
+        categories: ["Food", "Bills"],
+        granularity: "weekly",
+      },
+      REFERENCE_DATE
+    );
+
+    generateExport(SHARED_EXPENSES, {
+      format: "csv",
+      filters: {
+        scope: "all",
+        startDate: "",
+        endDate: "",
+        categories: [],
+        sortBy: "amount-desc",
+      },
+      includeSummary: true,
+    });
+
+    assert.deepEqual(SHARED_EXPENSES, snapshot);
+  });
+});

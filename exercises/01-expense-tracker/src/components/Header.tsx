@@ -2,14 +2,13 @@
 
 import { Download, Plus, Wallet } from "lucide-react";
 
-export type ActiveTab = "overview" | "expenses";
+export type ActiveTab = "overview" | "analytics" | "expenses";
 
 interface HeaderProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   onAddClick: () => void;
-  onExportCsv: () => void;
-  canExport: boolean;
+  onExportClick: () => void;
   totalCount: number;
 }
 
@@ -17,8 +16,7 @@ export function Header({
   activeTab,
   onTabChange,
   onAddClick,
-  onExportCsv,
-  canExport,
+  onExportClick,
   totalCount,
 }: HeaderProps) {
   return (
@@ -57,6 +55,17 @@ export function Header({
           </button>
           <button
             type="button"
+            onClick={() => onTabChange("analytics")}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+              activeTab === "analytics"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Analytics
+          </button>
+          <button
+            type="button"
             onClick={() => onTabChange("expenses")}
             className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium transition ${
               activeTab === "expenses"
@@ -75,13 +84,12 @@ export function Header({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={onExportCsv}
-            disabled={!canExport}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-            title={canExport ? "Export visible expenses as CSV" : "No expenses to export"}
+            onClick={onExportClick}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:bg-slate-50 hover:text-slate-900"
+            title="Export expenses as CSV, JSON, or PDF"
           >
             <Download className="h-4 w-4 text-slate-500" />
-            <span className="hidden sm:inline">Export CSV</span>
+            <span className="hidden sm:inline">Export</span>
           </button>
 
           <button
@@ -97,7 +105,7 @@ export function Header({
 
       {/* Mobile Tab Switcher */}
       <div className="border-t border-slate-100 px-4 py-2 md:hidden">
-        <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => onTabChange("overview")}
@@ -108,6 +116,17 @@ export function Header({
             }`}
           >
             Dashboard
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange("analytics")}
+            className={`rounded-lg py-1.5 text-center text-sm font-medium transition ${
+              activeTab === "analytics"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600"
+            }`}
+          >
+            Analytics
           </button>
           <button
             type="button"
