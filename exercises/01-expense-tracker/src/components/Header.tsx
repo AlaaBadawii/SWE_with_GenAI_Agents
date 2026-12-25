@@ -8,8 +8,7 @@ interface HeaderProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   onAddClick: () => void;
-  onExportCsv: () => void;
-  canExport: boolean;
+  onExportClick: () => void;
   totalCount: number;
 }
 
@@ -17,8 +16,7 @@ export function Header({
   activeTab,
   onTabChange,
   onAddClick,
-  onExportCsv,
-  canExport,
+  onExportClick,
   totalCount,
 }: HeaderProps) {
   return (
@@ -75,13 +73,12 @@ export function Header({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={onExportCsv}
-            disabled={!canExport}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-            title={canExport ? "Export visible expenses as CSV" : "No expenses to export"}
+            onClick={onExportClick}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-soft transition hover:bg-slate-50 hover:text-slate-900"
+            title="Export expenses as CSV, JSON, or PDF"
           >
             <Download className="h-4 w-4 text-slate-500" />
-            <span className="hidden sm:inline">Export CSV</span>
+            <span className="hidden sm:inline">Export</span>
           </button>
 
           <button
