@@ -262,7 +262,9 @@ export function ExportModal({
         return;
       }
 
-      const downloadResult = triggerBrowserDownload(result.payload);
+      const downloadResult = triggerBrowserDownload(result.payload, {
+        revokeDelayMs: 1000,
+      });
       if (!downloadResult.ok) {
         setExportError(downloadResult.error);
         onExportError(downloadResult.error);

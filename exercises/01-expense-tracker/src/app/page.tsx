@@ -58,7 +58,7 @@ export default function HomePage() {
     isLoading,
     storageError,
     dismissStorageError,
-    addExpense,
+    tryAddExpense,
     updateExpense,
     deleteExpense,
     clearAllExpenses,
@@ -120,8 +120,8 @@ export default function HomePage() {
           );
         }
       } else {
-        const created = addExpense(values);
-        if (created) {
+        const { saved } = tryAddExpense(values);
+        if (saved) {
           pushToast(
             "success",
             `Added "${values.description}" (${formatCurrency(values.amount)})`
@@ -129,7 +129,7 @@ export default function HomePage() {
         }
       }
     },
-    [editingExpense, updateExpense, addExpense, pushToast]
+    [editingExpense, updateExpense, tryAddExpense, pushToast]
   );
 
   const handleConfirmDelete = useCallback(() => {
