@@ -36,7 +36,7 @@ npm run build
 npm run start
 ```
 
-`next build` compiles TypeScript, runs ESLint, and statically prerenders `/` (`37.6 kB` route size, `125 kB` First Load JS; `87.1 kB` shared chunks).
+`next build` compiles TypeScript, runs ESLint, and statically prerenders `/` (`40.3 kB` route size, `127 kB` First Load JS; `87.1 kB` shared chunks).
 
 ---
 
@@ -51,10 +51,11 @@ Defined in [`package.json`](../../package.json):
 | `npm run start` | `next start` | Serves the production build from `.next/`. |
 | `npm run lint` | `next lint` | Runs ESLint with `next/core-web-vitals`. |
 | `npm run typecheck` | `tsc --noEmit` | Runs strict TypeScript typechecking without emitting files. |
-| `npm test` | `npm run test:export && npm run test:analytics && npm run test:integration` | Runs all 3 automated test suites (46 tests across 13 suites). |
-| `npm run test:export` | `node --import ./tests/register-paths.mjs --test tests/export.test.ts` | Runs the 21 unit tests for the modular CSV/JSON/PDF export engine. |
-| `npm run test:analytics` | `node scripts/run-tests.mjs` | Compiles and runs the 20 unit tests for the analytics calculation & insights engine. |
-| `npm run test:integration` | `node --import ./tests/register-paths.mjs --test tests/integration.test.ts` | Runs the 5 cross-module integration tests verifying analytics and export parity. |
+| `npm test` | `npm run test:core && npm run test:export && npm run test:analytics && npm run test:integration` | Runs all 4 automated test suites (81 tests across 20 suites). |
+| `npm run test:core` | `node --import ./tests/register-paths.mjs --test tests/core.test.ts tests/storage-reliability.test.ts` | Runs the 26 unit tests for core date/format/validation utilities and storage reliability. |
+| `npm run test:export` | `node --import ./tests/register-paths.mjs --test tests/export.test.ts` | Runs the 24 unit tests for the modular CSV/JSON/PDF export engine. |
+| `npm run test:analytics` | `node scripts/run-tests.mjs` | Runs `tsc --noEmit --incremental false` and executes the 24 unit tests for the analytics engine via `register-paths.mjs`. |
+| `npm run test:integration` | `node --import ./tests/register-paths.mjs --test tests/integration.test.ts` | Runs the 7 cross-module integration tests verifying analytics, date presets, and export parity. |
 
 ---
 
@@ -64,7 +65,7 @@ LedgerFlow requires **no environment variables** (`.env` files are not used beca
 
 | File | Key Settings |
 | :--- | :--- |
-| [`next.config.mjs`](../../next.config.mjs) | Enables `reactStrictMode: true`. |
+| [`next.config.mjs`](../../next.config.mjs) | Enables `reactStrictMode: true` and baseline HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy`). |
 | [`tsconfig.json`](../../tsconfig.json) | `strict: true`, `noEmit: true`, `moduleResolution: "bundler"`, path alias `@/*` mapped to `./src/*`. |
 | [`tailwind.config.ts`](../../tailwind.config.ts) | Scans `./src/{pages,components,app}/**/*.{js,ts,jsx,tsx,mdx}`; extends `fontFamily.sans` (`Inter` fallback stack) and custom `boxShadow.soft` / `boxShadow.card`. |
 | [`postcss.config.mjs`](../../postcss.config.mjs) | Enables `tailwindcss` and `autoprefixer`. |
@@ -85,20 +86,21 @@ cd exercises/01-expense-tracker
 npm test && npm run typecheck && npm run lint && npm run build
 ```
 
-### Automated Test Suites (46 Tests / 13 Suites)
+### Automated Test Suites (81 Tests / 20 Suites)
 
 | Suite | Command | File & Runner | Coverage |
 | :--- | :--- | :--- | :--- |
-| **Export Unit Tests** | `npm run test:export` | [`tests/export.test.ts`](../../tests/export.test.ts) via [`tests/register-paths.mjs`](../../tests/register-paths.mjs) | **21 tests (7 suites)**: ISO date & filter validation (`DATE_RANGE_INVERTED`, invalid dates/categories/scopes); inclusive filtering, all 4 sort orders, cent-accurate summaries (`0.1 + 0.2 === 0.3`), empty datasets; descriptive & sanitized custom filenames (path traversal & duplicate extension prevention); RFC 4180 CSV escaping, CWE-1236 formula-injection protection, optional summary tables; schema `1.0` JSON structure & summary toggle; PDF 1.4 structural validation (`%PDF-1.4`, exact `xref` byte offsets, exact stream `/Length`, text escaping, multi-page pagination for 55 expenses); `generateExport` error codes, mocked DOM `triggerBrowserDownload` success/failure/cleanup, and `formatFileSize`. |
-| **Analytics Unit Tests** | `npm run test:analytics` | [`src/lib/analytics/__tests__/analytics.test.ts`](../../src/lib/analytics/__tests__/analytics.test.ts) via [`scripts/run-tests.mjs`](../../scripts/run-tests.mjs) | **20 tests (5 suites)**: Cent-accurate summation, median (empty/odd/even), safe percent change with zero baselines; leap-year ISO date validation, DST-safe day addition, all preset windows (`7d`, `30d`, `this-month`, `last-month`, `ytd`), month-end clamping (`Mar 31 -> Feb 28`), rolling prior windows; bounded 30-day KPIs & category deltas, symmetric multi-category filtering, all-time category delta omission, inverted custom date ranges; adaptive trend bucketing (`daily` <= 31d with zero-spend preservation, `weekly` 32–120d, `monthly` > 120d); empty, single-transaction, spike/concentration, positive savings, filtered-empty, and largest-expense tie-break cases. |
-| **Cross-Module Integration Tests** | `npm run test:integration` | [`tests/integration.test.ts`](../../tests/integration.test.ts) via [`tests/register-paths.mjs`](../../tests/register-paths.mjs) | **5 tests (1 suite)**: Identical totals, counts, averages, max amounts, top category, and category breakdowns between `computeAnalyticsDashboard` and `computeExportSummary`; identical custom date & multi-category filtering; exporting `30d` and `this-month` analytics slices cleanly to CSV, JSON, and PDF; consistent safe handling of empty, unmatched, and inverted ranges; immutability of shared `Expense[]` inputs across sequential runs. |
+| **Core & Storage Unit Tests** | `npm run test:core` | [`tests/core.test.ts`](../../tests/core.test.ts) & [`tests/storage-reliability.test.ts`](../../tests/storage-reliability.test.ts) via [`tests/register-paths.mjs`](../../tests/register-paths.mjs) | **26 tests (6 suites)**: Shared UTC/DST-safe date & quick-preset utilities (`src/lib/dates.ts`), form & programmatic validation (`src/lib/validation.ts`), currency/date formatting & CSV formula-neutralization delegation (`src/lib/format.ts`), sample dataset/category styles (`src/lib/constants.ts`), and `localStorage` schema normalization, `createdAt`/`updatedAt` backfilling, duplicate ID deduplication, partial-corruption warnings, and `QuotaExceededError` handling (`src/lib/storage.ts`). |
+| **Export Unit Tests** | `npm run test:export` | [`tests/export.test.ts`](../../tests/export.test.ts) via [`tests/register-paths.mjs`](../../tests/register-paths.mjs) | **24 tests (7 suites)**: UTC ISO date & filter validation (`DATE_RANGE_INVERTED`, invalid dates/categories/scopes); inclusive filtering, all 4 sort orders, cent-accurate summaries (`0.1 + 0.2 === 0.3`), empty datasets; descriptive & sanitized custom filenames (path traversal, duplicate extension, and Windows reserved device-name neutralization); RFC 4180 CSV escaping, hardened CWE-1236 formula-injection protection (including leading whitespace and `|`), optional summary tables; schema `1.0` JSON structure & summary toggle; PDF 1.4 structural validation (`%PDF-1.4`, exact `xref` byte offsets, exact stream `/Length`, text escaping, `[Non-Latin text]` fallback, high-value card fitting, multi-page pagination); `generateExport` error codes, mocked DOM `triggerBrowserDownload` success/failure/deferred `revokeDelayMs` cleanup, and `formatFileSize`. |
+| **Analytics Unit Tests** | `npm run test:analytics` | [`src/lib/analytics/__tests__/analytics.test.ts`](../../src/lib/analytics/__tests__/analytics.test.ts) via [`scripts/run-tests.mjs`](../../scripts/run-tests.mjs) | **24 tests (6 suites)**: Cent-accurate summation, median (empty/odd/even), safe percent change with zero baselines; leap-year & `1900..2100` ISO date validation, DST-safe day addition, all preset windows (`7d`, `30d`, `this-month`, `last-month`, `ytd`), month-end clamping (`Mar 31 -> Feb 28`), rolling prior windows; bounded 30-day KPIs & category deltas, symmetric multi-category filtering, all-time category delta omission, inverted custom date ranges; adaptive trend bucketing (`daily` <= 31d with zero-spend preservation, `weekly` 32–120d, `monthly` > 120d) plus bucket caps (`366`/`260`/`240`) and `isTruncated` flags; empty, single-transaction, spike/concentration, positive savings, filtered-empty, malformed-date fallback, and largest-expense tie-break cases. |
+| **Cross-Module Integration Tests** | `npm run test:integration` | [`tests/integration.test.ts`](../../tests/integration.test.ts) via [`tests/register-paths.mjs`](../../tests/register-paths.mjs) | **7 tests (1 suite)**: Identical totals, counts, averages, max amounts, top category, and category breakdowns between `computeAnalyticsDashboard` and `computeExportSummary`; identical custom date & multi-category filtering; exporting `30d` and `this-month` analytics slices cleanly to CSV, JSON, and PDF; consistent safe handling of empty, unmatched, and inverted ranges; immutability of shared `Expense[]` inputs across sequential runs; `resolveQuickDateRange` parity with analytics/export bounds; deterministic `createdAt` tie-breakers and cent-accurate totals across `format`, `analytics`, and `export`. |
 
 ### How the Test Runners Work
 
 - **[`tests/register-paths.mjs`](../../tests/register-paths.mjs)**: Registers a synchronous Node module hook (`module.registerHooks`) that resolves `@/*` imports against `src/` and extensionless relative imports, and transpiles `.ts`/`.tsx` files on the fly using the installed `typescript` compiler API (`ts.transpileModule`).
-- **[`scripts/run-tests.mjs`](../../scripts/run-tests.mjs)**: Compiles `src/lib/analytics/__tests__/analytics.test.ts` (and its relative imports) into a temporary OS directory with `tsc` (`commonjs`, `ES2020`, `strict`), executes `node --test` against the compiled `.test.js` files, and deletes the temporary directory in a `finally` block.
+- **[`scripts/run-tests.mjs`](../../scripts/run-tests.mjs)**: Runs a full strict typecheck (`tsc --noEmit --incremental false`) and then executes `node --import ./tests/register-paths.mjs --test src/lib/analytics/__tests__/analytics.test.ts`, unifying `@/*` alias resolution across all four test suites.
 
-> **Coverage Scope**: Automated tests cover the pure TypeScript analytics and export engines plus their integration. React UI rendering, interactive browser flows, and `localStorage` persistence are verified manually (no browser E2E runner such as Playwright is configured in `package.json`).
+> **Coverage Scope**: Automated tests cover core date/format/validation utilities, `localStorage` normalization/error recovery, the pure TypeScript analytics and export engines, and cross-module integration. React UI rendering and interactive browser flows are verified manually (no browser E2E runner such as Playwright is configured in `package.json`).
 
 ### Recommended Manual Verification Checklist
 
@@ -122,10 +124,10 @@ npm test && npm run typecheck && npm run lint && npm run build
 | Issue | Cause | Resolution |
 | :--- | :--- | :--- |
 | **Port 3000 already in use** | Another local server is bound to `3000`. | Run `npx next dev -p 3001` (or `npx next start -p 3001`). |
-| **`module.registerHooks is not a function` when running `npm test`** | Running an older Node.js release that predates `module.registerHooks`. | Upgrade to Node.js `22.15+` or `24.x` (verified with `v24.14.0`). `npm run test:analytics` works on older Node 18/20 versions because it compiles with `tsc` first. |
+| **`module.registerHooks is not a function` when running `npm test`** | Running an older Node.js release that predates `module.registerHooks`. | Upgrade to Node.js `22.15+` or `24.x` (verified with `v24.14.0`). All four test suites use `tests/register-paths.mjs`. |
 | **"Unable to read expenses from localStorage"** or **"Could not save changes to localStorage"** | Browser storage is disabled (e.g., strict privacy mode), corrupted, or exceeds quota. | Enable site storage for `localhost`, or open DevTools -> Application -> Local Storage and inspect/remove `expense-tracker:v1:expenses`. |
 | **Sample data does not reappear after deleting everything** | Clearing all expenses saves `[]`, distinguishing an empty ledger from a first visit (`null`). | Click **Load sample data** in the page footer (or in the Analytics empty state), or delete the `expense-tracker:v1:expenses` key in DevTools and refresh. |
-| **Non-Latin characters are omitted in exported PDF** | [`src/lib/export/pdf.ts`](../../src/lib/export/pdf.ts) uses built-in Type1 Helvetica (`/WinAnsiEncoding`) and strips non-ASCII characters after NFKD Latin transliteration. | Use **CSV** or **JSON** (UTF-8) when full Unicode preservation is needed. |
+| **Non-Latin characters are replaced in exported PDF** | [`src/lib/export/pdf.ts`](../../src/lib/export/pdf.ts) uses built-in Type1 Helvetica (`/WinAnsiEncoding`) and falls back to `"[Non-Latin text]"` when pure non-Latin text cannot be transliterated via NFKD. | Use **CSV** or **JSON** (UTF-8) when full Unicode preservation is needed. |
 | **Stale build errors after switching git branches** | Cached `.next` build artifacts or `tsconfig.tsbuildinfo` from another branch. | Remove `.next` and `tsconfig.tsbuildinfo` inside `exercises/01-expense-tracker` and re-run `npm run typecheck && npm run build`. |
 
 ---

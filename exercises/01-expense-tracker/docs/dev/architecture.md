@@ -16,7 +16,7 @@
 | Linting | ESLint + `eslint-config-next` | `8.57.1` / `14.2.18` | `next/core-web-vitals` lint rules |
 | Persistence | Browser `localStorage` | Web API | Client-side storage for expenses (`expense-tracker:v1:expenses`) |
 | Visualization & Export | Custom SVG + Web APIs (`Blob`, `TextEncoder`, `Uint8Array`) | Zero extra deps | Interactive bar/area/donut charts and modular CSV/JSON/PDF 1.4 export |
-| Automated Testing | Node.js native test runner (`node:test`, `node:assert/strict`) + TypeScript | Node `24.14.0` (verified) | Unit and integration tests for export and analytics engines (zero test-framework deps) |
+| Automated Testing | Node.js native test runner (`node:test`, `node:assert/strict`) + TypeScript | Node `24.14.0` (verified) | Unit and integration tests for core utilities, storage, export, and analytics engines (zero test-framework deps) |
 
 ---
 
@@ -92,7 +92,7 @@ LedgerFlow avoids external state libraries by keeping shared expense persistence
 | State Owner | Managed State | Derived / Computed Values |
 | :--- | :--- | :--- |
 | [`useExpenses`](../../src/hooks/useExpenses.ts) | `expenses`, `filters`, `isLoading`, `storageError` | `filteredExpenses`, `hasActiveFilters`, `analytics` (overview summaries: `totalSpending`, `totalCount`, `filteredTotal`, `filteredCount`, `currentMonthTotal`, `currentMonthCount`, `prevMonthTotal`, `monthOverMonthChange`, `averageExpense`, `categoryBreakdown`, `topCategory`, `monthlyTrend`) |
-| [`HomePage`](../../src/app/page.tsx) | `activeTab`, `isFormOpen`, `isExportOpen`, `editingExpense`, `expenseToDelete`, `confirmClearAll`, `toasts` | Coordinates callbacks between header, overview charts, analytics tab, expense list, modals, and toasts (up to 4 visible toasts, auto-dismissed after `3800 ms`) |
+| [`HomePage`](../../src/app/page.tsx) | `activeTab`, `isFormOpen`, `isExportOpen`, `editingExpense`, `expenseToDelete`, `confirmClearAll` (plus `toasts` via [`useToasts`](../../src/hooks/useToasts.ts)) | Coordinates callbacks between header, overview charts, analytics tab, expense list (`useDeferredValue`), modals, and toasts (up to 4 visible toasts, auto-dismissed after `3800 ms` with timer cleanup) |
 | [`AnalyticsDashboard`](../../src/components/analytics/AnalyticsDashboard.tsx) | `filters` (`AnalyticsFilters`: `preset`, `startDate`, `endDate`, `categories`, `granularity`) | Memoized `dashboard` (`AnalyticsDashboardData`) computed by `computeAnalyticsDashboard(expenses, filters)` in [`src/lib/analytics/index.ts`](../../src/lib/analytics/index.ts), plus `hasActiveFilters` and `isBoundedPeriod` |
 | [`ExportModal`](../../src/components/export/ExportModal.tsx) | `format`, `filters` (`ExportFilterCriteria`), `includeSummary`, `customFilename`, `syncedFromView`, `exportError`, `isExporting` | Memoized `validationErrors`, `matchingExpenses`, `previewSummary`, and `previewFilename` computed via [`src/lib/export/index.ts`](../../src/lib/export/index.ts) |
 
@@ -101,7 +101,8 @@ LedgerFlow avoids external state libraries by keeping shared expense persistence
 - **Overview Chart-to-List Cross-Filtering**: Clicking a donut slice or category legend item in [`SpendingCharts.tsx`](../../src/components/SpendingCharts.tsx) invokes `handleSelectCategoryFromChart`, toggling `filters.category` between that category and `"All"`.
 - **Analytics Multi-Category Cross-Filtering**: Inside [`AnalyticsDashboard.tsx`](../../src/components/analytics/AnalyticsDashboard.tsx), clicking a category chip in `AnalyticsFiltersBar`, a slice/row in `CategoryDistributionPanel`, or a ranked card in `TopCategoriesCard` toggles that category in `filters.categories`, updating KPIs, trend series, period comparisons, and insights symmetrically.
 - **View-to-Export Filter Auto-Sync**: Whenever [`ExportModal.tsx`](../../src/components/export/ExportModal.tsx) opens, `buildInitialExportFilters(activeViewFilters)` checks whether the overview/expenses view has an active category or date bound (`category !== "All" || startDate !== "" || endDate !== ""`). If so, it pre-fills `scope: "filtered"` with those bounds and sort order and displays a **Pre-filled from active filters** badge; otherwise it defaults to `scope: "all"` while carrying over `sortBy`. (Free-text `search` is a list-only filter and is not mirrored into `ExportFilterCriteria`.)
-- **Modal Accessibility**: `ExpenseFormModal`, `DeleteConfirmModal`, and `ExportModal` use `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, and backdrop-click dismissal. `ExpenseFormModal` and `ExportModal` also bind `Escape` to close.
+- **Modal Accessibility**: `ExpenseFormModal`, `DeleteConfirmModal`, and `ExportModal` share [`useModalAccessibility`](../../src/hooks/useModalAccessibility.ts) along with `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, and backdrop-click dismissal—providing `Escape`-to-close, `Tab`/`Shift+Tab` focus trapping, initial focus placement, and focus restoration on close.
+- **Security Headers**: [`next.config.mjs`](../../next.config.mjs) configures baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Content-Security-Policy` frame/base/object directives) for all routes.
 
 ---
 
@@ -116,12 +117,14 @@ exercises/01-expense-tracker/
 │   ├── dev/                               # Developer guides & technical references
 │   └── user/                              # End-user guides
 ├── scripts/
-│   └── run-tests.mjs                      # Compiles and executes the analytics test suite via node:test
+│   └── run-tests.mjs                      # Runs strict tsc typecheck and executes analytics tests via register-paths.mjs
 ├── tests/
 │   ├── register-paths.mjs                 # Node module.registerHooks loader for @/* alias & TS transpilation
-│   ├── export.test.ts                     # Unit tests for modular export system (21 tests)
-│   └── integration.test.ts                # Cross-module analytics + export integration tests (5 tests)
-├── next.config.mjs                        # Next.js config (reactStrictMode: true)
+│   ├── core.test.ts                       # Unit tests for dates, validation, format, and constants (13 tests)
+│   ├── storage-reliability.test.ts        # Unit tests for storage integrity & validation helpers (13 tests)
+│   ├── export.test.ts                     # Unit tests for modular export system (24 tests)
+│   └── integration.test.ts                # Cross-module analytics + export integration tests (7 tests)
+├── next.config.mjs                        # Next.js config (reactStrictMode: true, baseline security headers)
 ├── package.json                           # Dependencies and npm scripts
 ├── postcss.config.mjs                     # PostCSS with Tailwind CSS and Autoprefixer
 ├── tailwind.config.ts                     # Custom Inter font stack and soft/card shadows
@@ -152,16 +155,20 @@ exercises/01-expense-tracker/
     │   │   ├── SpendingTrendChart.tsx     # Adaptive bar / area-line SVG chart + granularity toggle
     │   │   └── TopCategoriesCard.tsx      # Ranked highest-spending category leaderboard
     │   └── export/
-    │       └── ExportModal.tsx            # Multi-format CSV/JSON/PDF export dialog + live preview
+    │       ├── ExportModal.tsx            # Multi-format CSV/JSON/PDF export dialog
+    │       └── ExportPreviewPanel.tsx     # Live filename badge, summary tiles & empty-match recovery UI
     ├── hooks/
-    │   └── useExpenses.ts                 # Expense CRUD, localStorage hydration, overview stats
+    │   ├── useExpenses.ts                 # Expense CRUD, atomic storage, cross-tab sync, overview stats
+    │   ├── useModalAccessibility.ts       # Shared modal Escape, focus trap, and focus restoration hook
+    │   └── useToasts.ts                   # Bounded toast notification queue with timer cleanup
     ├── lib/
     │   ├── constants.ts                   # CATEGORY_STYLES, STORAGE_KEY, createSampleExpenses
-    │   ├── format.ts                      # Currency/date formatters (+ legacy CSV helpers)
-    │   ├── storage.ts                     # Expense localStorage read/write + validation
-    │   ├── validation.ts                  # Expense form validation rules
+    │   ├── dates.ts                       # Shared UTC/DST-safe ISO date validation & quick-range presets
+    │   ├── format.ts                      # Cached Intl currency/date formatters & CSV delegation
+    │   ├── storage.ts                     # Expense localStorage read/write + schema normalization
+    │   ├── validation.ts                  # Expense form & programmatic input validation rules
     │   ├── analytics/                     # Pure analytics engine (zero React dependencies)
-    │   │   ├── __tests__/analytics.test.ts # Analytics unit tests (20 tests)
+    │   │   ├── __tests__/analytics.test.ts # Analytics unit tests (24 tests)
     │   │   ├── calculations.ts            # Cent math, KPIs, category breakdown, comparisons, trends
     │   │   ├── dateUtils.ts               # UTC/DST-safe ISO date arithmetic & window resolution
     │   │   ├── index.ts                   # computeAnalyticsDashboard orchestrator & barrel exports
@@ -184,7 +191,7 @@ exercises/01-expense-tracker/
 ## Architectural Decisions & Trade-Offs
 
 1. **Client-Only Persistence**: Using `localStorage` avoids server setup and keeps financial data completely private on the user's device, at the cost of no multi-device sync, authentication, or server-side backup.
-2. **Zero-Dependency Charts, PDF & Testing**: Custom SVG charts (`SpendingCharts.tsx`, `SpendingTrendChart.tsx`, `CategoryDistributionPanel.tsx`), a raw PDF 1.4 writer (`src/lib/export/pdf.ts`), and Node's native `node:test` runner keep production dependencies minimal (`37.6 kB` route size, `125 kB` First Load JS for `/`). The trade-off for raw PDF generation is that output uses built-in Type1 Helvetica (`/WinAnsiEncoding`, printable ASCII after NFKD transliteration) and uncompressed content streams.
+2. **Zero-Dependency Charts, PDF & Testing**: Custom SVG charts (`SpendingCharts.tsx`, `SpendingTrendChart.tsx`, `CategoryDistributionPanel.tsx`), a raw PDF 1.4 writer (`src/lib/export/pdf.ts`), and Node's native `node:test` runner keep production dependencies minimal (`40.3 kB` route size, `127 kB` First Load JS for `/`). The trade-off for raw PDF generation is that output uses built-in Type1 Helvetica (`/WinAnsiEncoding`, printable ASCII after NFKD transliteration with `[Non-Latin text]` fallback) and uncompressed content streams.
 3. **Pure, Decoupled Domain Engines**: Both `src/lib/analytics/` and `src/lib/export/` are pure TypeScript modules with no React or DOM dependencies (except `triggerBrowserDownload`, which guards browser globals). Both use integer cent arithmetic to avoid IEEE-754 floating-point drift, enabling deterministic unit testing and verified cross-module parity in [`tests/integration.test.ts`](../../tests/integration.test.ts).
 4. **Overview vs. Dedicated Analytics Separation**: The default **Dashboard** tab preserves fast at-a-glance overview metrics and immediate access to the Transactions table, while the **Analytics** tab provides deep multi-period, multi-category, and granularity controls without cluttering daily expense entry.
 
