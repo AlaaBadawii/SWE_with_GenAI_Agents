@@ -4,6 +4,7 @@ import {
   computeAnalyticsDashboard,
   DEFAULT_ANALYTICS_FILTERS,
 } from "@/lib/analytics";
+import { resolveQuickDateRange } from "@/lib/dates";
 import {
   computeExportSummary,
   DEFAULT_EXPORT_FILTERS,
@@ -12,6 +13,7 @@ import {
   type ExportFilterCriteria,
   type ExportFormat,
 } from "@/lib/export";
+import { formatCurrency } from "@/lib/format";
 import type { AnalyticsFilters } from "@/types/analytics";
 import type { Expense, ExpenseCategory } from "@/types/expense";
 
@@ -354,5 +356,119 @@ describe("Analytics & Data Export Integration", () => {
     });
 
     assert.deepEqual(SHARED_EXPENSES, snapshot);
+  });
+
+  it("aligns resolveQuickDateRange 30d and 90d bounds with analytics effectiveRange and export totals", () => {
+    for (const preset of ["30d", "90d"] as const) {
+      const quickRange = resolveQuickDateRange(preset, REFERENCE_DATE);
+      const analytics = computeAnalyticsDashboard(
+        SHARED_EXPENSES,
+        {
+          preset,
+          startDate: "",
+          endDate: "",
+          categories: [],
+          granularity: "auto",
+        },
+        REFERENCE_DATE
+      );
+
+      assert.ok(analytics.effectiveRange, `Expected effectiveRange for ${preset}`);
+      assert.equal(quickRange.startDate, analytics.effectiveRange.startDate);
+      assert.equal(quickRange.endDate, analytics.effectiveRange.endDate);
+
+      const exportResult = generateExport(
+        SHARED_EXPENSES,
+        {
+          format: "json",
+          filters: {
+            scope: "filtered",
+            startDate: quickRange.startDate,
+            endDate: quickRange.endDate,
+            categories: [],
+            sortBy: "date-desc",
+          },
+          includeSummary: true,
+        },
+        new Date("2026-12-25T10:00:00.000Z")
+      );
+
+      assert.equal(exportResult.ok, true);
+      if (!exportResult.ok) continue;
+
+      const parsed = JSON.parse(exportResult.payload.content as string);
+      const exportedIds = (parsed.expenses as Expense[]).map((e) => e.id).sort();
+      const analyticsIds = analytics.filteredExpenses.map((e) => e.id).sort();
+
+      assert.deepEqual(exportedIds, analyticsIds);
+      assert.equal(exportResult.payload.expenseCount, analytics.kpis.transactionCount);
+      assert.equal(exportResult.payload.summary.totalAmount, analytics.kpis.totalSpending);
+    }
+  });
+
+  it("enforces deterministic createdAt tie-breakers and cent-accurate totals across format, analytics, and export", () => {
+    const tieBreakDataset: Expense[] = [
+      makeExpense({
+        id: "tie-early",
+        date: "2026-12-20",
+        amount: 0.1,
+        category: "Food",
+        createdAt: "2026-12-20T08:00:00.000Z",
+        updatedAt: "2026-12-20T08:00:00.000Z",
+      }),
+      makeExpense({
+        id: "tie-late",
+        date: "2026-12-20",
+        amount: 0.2,
+        category: "Food",
+        createdAt: "2026-12-20T18:30:00.000Z",
+        updatedAt: "2026-12-20T18:30:00.000Z",
+      }),
+      makeExpense({
+        id: "tie-mid",
+        date: "2026-12-20",
+        amount: 19.99,
+        category: "Bills",
+        createdAt: "2026-12-20T12:15:00.000Z",
+        updatedAt: "2026-12-20T12:15:00.000Z",
+      }),
+    ];
+
+    const descSorted = filterExpensesForExport(tieBreakDataset, {
+      ...DEFAULT_EXPORT_FILTERS,
+      sortBy: "date-desc",
+    });
+    assert.deepEqual(
+      descSorted.map((e) => e.id),
+      ["tie-late", "tie-mid", "tie-early"]
+    );
+
+    const ascSorted = filterExpensesForExport(tieBreakDataset, {
+      ...DEFAULT_EXPORT_FILTERS,
+      sortBy: "date-asc",
+    });
+    assert.deepEqual(
+      ascSorted.map((e) => e.id),
+      ["tie-early", "tie-mid", "tie-late"]
+    );
+
+    const analytics = computeAnalyticsDashboard(
+      tieBreakDataset,
+      DEFAULT_ANALYTICS_FILTERS,
+      REFERENCE_DATE
+    );
+    const exportResult = generateExport(tieBreakDataset, {
+      format: "json",
+      filters: DEFAULT_EXPORT_FILTERS,
+      includeSummary: true,
+    });
+
+    assert.equal(exportResult.ok, true);
+    if (!exportResult.ok) return;
+
+    assert.equal(analytics.kpis.totalSpending, 20.29);
+    assert.equal(exportResult.payload.summary.totalAmount, 20.29);
+    assert.equal(formatCurrency(analytics.kpis.totalSpending), "$20.29");
+    assert.equal(formatCurrency(exportResult.payload.summary.totalAmount), "$20.29");
   });
 });
