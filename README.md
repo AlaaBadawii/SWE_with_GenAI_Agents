@@ -1,18 +1,54 @@
-# Software engineering with generative AI agents
+# Software Engineering with Generative AI Agents
 
-My learning lab for Dr. Jules White’s *Claude Code: Software Engineering with Generative AI Agents*. I use Codex and Antigravity to practice the course techniques and record what I learn.
+A multi-project learning lab for Dr. Jules White's *Claude Code: Software Engineering with Generative AI Agents*, practicing agentic engineering workflows and recording implementations, architecture evaluations, and documentation.
 
-## Organization
+---
 
-Create folders as work begins.
+## Repository Organization
 
-- `exercises/01-short-name/` holds one focused exercise. Number exercises in course order.
-- `projects/short-name/` holds a standalone project that grows across lessons.
+Each exercise is self-contained in its own project directory under [`exercises/`](./exercises/), keeping application code, dependencies, documentation, and assets scoped to that project:
 
-Keep code, tests, and dependencies local to each folder. For a prompt-only exercise, a single Markdown file inside its folder is enough.
+```text
+.
+├── .agents/
+│   └── skills/
+│       └── document/              # Workspace documentation generator skill
+├── exercises/
+│   └── 01-expense-tracker/        # LedgerFlow (Next.js 14 personal expense tracker)
+│       ├── README.md              # Project overview & quick start
+│       ├── code-analysis.md       # Comparative export branch architecture evaluation
+│       ├── docs/
+│       │   ├── assets/            # UI screenshots
+│       │   ├── dev/               # Developer guides & system references
+│       │   └── user/              # End-user guides
+│       └── src/                   # Application source code
+└── README.md                      # Repository overview and project index
+```
 
-## Learning notes
+### Conventions
 
-Keep notes alongside the work. What was the goal? Which prompt or tool did I use? How did I check the result? What would I change next time?
+- **Project isolation**: Code, `package.json`/dependencies, project documentation (`docs/dev/`, `docs/user/`), and assets (`docs/assets/`) stay inside each exercise folder (`exercises/XX-short-name/`).
+- **Root documentation**: Reserved for repository-wide overview, conventions, and cross-project navigation.
+- **Workspace skills**: Reusable agent skills live under [`.agents/skills/`](./.agents/skills/) (see [`.agents/skills/document/SKILL.md`](./.agents/skills/document/SKILL.md)).
 
-When a lesson relies on Claude Code, verify what the chosen tool supports and record any workaround that preserves the learning goal. Start with one approach and one agent unless I explicitly request more.
+---
+
+## Exercises & Projects
+
+| Exercise | Project | Stack | Entry Point & Docs |
+| :--- | :--- | :--- | :--- |
+| `01` | **LedgerFlow** — Personal Expense Tracker | Next.js 14 (App Router), React 18, TypeScript 5, Tailwind CSS 3, `localStorage` | [README](./exercises/01-expense-tracker/README.md) · [Developer Docs](./exercises/01-expense-tracker/docs/dev/getting-started.md) · [User Guide](./exercises/01-expense-tracker/docs/user/getting-started.md) · [Export Analysis](./exercises/01-expense-tracker/code-analysis.md) |
+
+---
+
+## Running an Exercise
+
+Navigate into the exercise directory and follow its local `README.md`. For example, to run `01-expense-tracker`:
+
+```bash
+cd exercises/01-expense-tracker
+npm install
+npm run dev
+```
+
+See [`exercises/01-expense-tracker/README.md`](./exercises/01-expense-tracker/README.md) and [`exercises/01-expense-tracker/docs/dev/getting-started.md`](./exercises/01-expense-tracker/docs/dev/getting-started.md) for verification commands, configuration details, and troubleshooting.
