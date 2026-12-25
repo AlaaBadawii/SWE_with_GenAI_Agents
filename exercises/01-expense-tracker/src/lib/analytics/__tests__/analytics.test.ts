@@ -9,10 +9,14 @@ import {
   calculatePercentChange,
   computeAnalyticsDashboard,
   computeKpis,
+  computePeriodComparison,
   computeTrendSeries,
   DEFAULT_ANALYTICS_FILTERS,
   diffDaysInclusive,
+  filterByDateWindow,
   isValidISODate,
+  resolveActiveDateBounds,
+  resolveEffectiveRange,
   resolvePresetDateRange,
   resolvePreviousComparisonWindow,
   sumExpenseAmounts,
@@ -387,5 +391,149 @@ describe("Insights and graceful edge-case handling", () => {
       buildDateRangeWindow("2026-12-01", "2026-12-15")
     );
     assert.equal(kpis.largestExpense?.id, "newer");
+  });
+});
+
+describe("Date validation bounds, trend bucket caps, and defensive fallbacks", () => {
+  it("enforces calendar year bounds (1900-2100) alongside leap-year validation", () => {
+    assert.equal(isValidISODate("1850-01-01"), false);
+    assert.equal(isValidISODate("1899-12-31"), false);
+    assert.equal(isValidISODate("2101-01-01"), false);
+    assert.equal(isValidISODate("2150-01-01"), false);
+    assert.equal(isValidISODate("1900-01-01"), true);
+    assert.equal(isValidISODate("2100-12-31"), true);
+    assert.equal(isValidISODate("2000-02-29"), true);
+    assert.equal(isValidISODate("2026-12-25"), true);
+  });
+
+  it("sets isTruncated to false for normal ranges and empty datasets", () => {
+    const emptySeries = computeTrendSeries([], null, "auto");
+    assert.equal(emptySeries.isTruncated, false);
+    assert.equal(emptySeries.buckets.length, 0);
+
+    const expenses = [
+      makeExpense({ id: "1", date: "2026-12-01", amount: 40, category: "Food" }),
+      makeExpense({ id: "2", date: "2026-12-05", amount: 60, category: "Bills" }),
+    ];
+    const dailySeries = computeTrendSeries(
+      expenses,
+      buildDateRangeWindow("2026-12-01", "2026-12-07"),
+      "daily"
+    );
+    assert.equal(dailySeries.isTruncated, false);
+    assert.equal(dailySeries.buckets.length, 7);
+
+    const weeklySeries = computeTrendSeries(
+      expenses,
+      buildDateRangeWindow("2026-09-27", "2026-12-25"),
+      "weekly"
+    );
+    assert.equal(weeklySeries.isTruncated, false);
+
+    const monthlySeries = computeTrendSeries(
+      expenses,
+      buildDateRangeWindow("2026-01-01", "2026-12-25"),
+      "monthly"
+    );
+    assert.equal(monthlySeries.isTruncated, false);
+    assert.equal(monthlySeries.buckets.length, 12);
+  });
+
+  it("caps daily, weekly, and monthly trend series and flags isTruncated", () => {
+    const dailyExpenses = [
+      makeExpense({ id: "d1", date: "2026-12-31", amount: 50, category: "Food" }),
+    ];
+    const dailySeries = computeTrendSeries(
+      dailyExpenses,
+      buildDateRangeWindow("2025-01-01", "2026-12-31"),
+      "daily"
+    );
+    assert.equal(dailySeries.isTruncated, true);
+    assert.equal(dailySeries.buckets.length, 366);
+    assert.equal(dailySeries.buckets[dailySeries.buckets.length - 1].key, "2026-12-31");
+
+    const weeklyExpenses = [
+      makeExpense({ id: "w1", date: "2010-12-31", amount: 80, category: "Bills" }),
+    ];
+    const weeklySeries = computeTrendSeries(
+      weeklyExpenses,
+      buildDateRangeWindow("2000-01-01", "2010-12-31"),
+      "weekly"
+    );
+    assert.equal(weeklySeries.isTruncated, true);
+    assert.equal(weeklySeries.buckets.length, 260);
+    assert.equal(weeklySeries.buckets[weeklySeries.buckets.length - 1].endDate, "2010-12-31");
+
+    const monthlyExpenses = [
+      makeExpense({ id: "m1", date: "2100-12-15", amount: 120, category: "Shopping" }),
+    ];
+    const monthlySeries = computeTrendSeries(
+      monthlyExpenses,
+      buildDateRangeWindow("2000-01-01", "2100-12-31"),
+      "monthly"
+    );
+    assert.equal(monthlySeries.isTruncated, true);
+    assert.equal(monthlySeries.buckets.length, 240);
+    assert.equal(monthlySeries.buckets[0].key, "2081-01");
+    assert.equal(monthlySeries.buckets[monthlySeries.buckets.length - 1].key, "2100-12");
+    assert.equal(monthlySeries.buckets[monthlySeries.buckets.length - 1].total, 120);
+  });
+
+  it("falls back safely on malformed referenceDate and ignores malformed expense dates", () => {
+    const mixedExpenses: Expense[] = [
+      makeExpense({ id: "valid", date: "2026-12-20", amount: 75, category: "Food" }),
+      makeExpense({ id: "bad-fmt", date: "not-a-date", amount: 99, category: "Bills" }),
+      makeExpense({ id: "out-of-range", date: "1850-01-01", amount: 45, category: "Shopping" }),
+      makeExpense({ id: "bad-leap", date: "2026-02-29", amount: 30, category: "Food" }),
+    ];
+
+    // Malformed referenceDate in resolveActiveDateBounds, computePeriodComparison, and dashboard
+    const bounds = resolveActiveDateBounds(
+      { ...DEFAULT_ANALYTICS_FILTERS, preset: "30d" },
+      "not-a-date"
+    );
+    assert.equal(bounds.isInvalid, false);
+    assert.equal(isValidISODate(bounds.startDate), true);
+    assert.equal(isValidISODate(bounds.endDate), true);
+
+    const filtered = filterByDateWindow(mixedExpenses, "", "");
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0].id, "valid");
+
+    const effectiveRange = resolveEffectiveRange(
+      { startDate: "", endDate: "" },
+      mixedExpenses,
+      "2026-02-30"
+    );
+    assert.ok(effectiveRange);
+    assert.equal(effectiveRange.startDate, "2026-12-20");
+    assert.equal(effectiveRange.endDate, "2026-12-20");
+
+    const comparison = computePeriodComparison(
+      mixedExpenses,
+      DEFAULT_ANALYTICS_FILTERS,
+      effectiveRange,
+      "invalid-ref"
+    );
+    assert.equal(comparison.status, "insufficient_previous_data");
+
+    const weeklyTrend = computeTrendSeries(
+      mixedExpenses,
+      buildDateRangeWindow("2026-12-01", "2026-12-25"),
+      "weekly"
+    );
+    assert.equal(weeklyTrend.isTruncated, false);
+    assert.equal(
+      weeklyTrend.buckets.reduce((sum, b) => sum + b.total, 0),
+      75
+    );
+
+    const dashboard = computeAnalyticsDashboard(
+      mixedExpenses,
+      DEFAULT_ANALYTICS_FILTERS,
+      "not-a-date"
+    );
+    assert.equal(dashboard.filteredExpenses.length, 1);
+    assert.equal(dashboard.kpis.totalSpending, 75);
   });
 });
