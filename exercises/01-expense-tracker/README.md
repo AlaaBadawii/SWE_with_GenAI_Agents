@@ -49,6 +49,7 @@ Visit [http://localhost:3000](http://localhost:3000).
   - [Data Model, Validation, and Storage](./docs/dev/data-model-and-storage.md)
   - [Analytics Dashboard Reference](./docs/dev/analytics-dashboard.md)
   - [Modular Data Export System Reference](./docs/dev/export-system.md)
+  - [Parallel Development Case Study](./docs/dev/parallel-development-case-study.md)
   - [Comparative Export Branch Analysis (Historical)](./code-analysis.md)
 - **End-User Guides**:
   - [Getting Started with LedgerFlow](./docs/user/getting-started.md)
