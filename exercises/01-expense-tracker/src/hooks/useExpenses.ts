@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createSampleExpenses } from "@/lib/constants";
-import { getMonthKey } from "@/lib/format";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createSampleExpenses, STORAGE_KEY } from "@/lib/constants";
+import { getMonthKey, getTodayISO } from "@/lib/format";
 import { loadExpensesFromStorage, saveExpensesToStorage } from "@/lib/storage";
+import { isValidExpenseInput } from "@/lib/validation";
 import {
   CategorySummary,
   EXPENSE_CATEGORIES,
@@ -28,11 +29,50 @@ export interface ExpenseInput {
   description: string;
 }
 
+const SHORT_MONTH_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  timeZone: "UTC",
+});
+
+const SHORT_MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function toCents(amount: number): number {
+  return Math.round((amount + Number.EPSILON) * 100);
+}
+
+function fromCents(cents: number): number {
+  return cents / 100;
+}
+
+function createExpenseRecord(input: ExpenseInput): Expense {
+  const now = new Date().toISOString();
+  const id =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `exp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  return {
+    id,
+    date: input.date,
+    amount: fromCents(toCents(input.amount)),
+    category: input.category,
+    description: input.description.trim(),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 export function useExpenses() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const expensesRef = useRef<Expense[]>([]);
   const [filters, setFilters] = useState<ExpenseFilters>(DEFAULT_FILTERS);
   const [isLoading, setIsLoading] = useState(true);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [todayISO, setTodayISO] = useState<string>(() => getTodayISO());
 
   // Hydrate from localStorage on client mount
   useEffect(() => {
@@ -43,56 +83,137 @@ export function useExpenses() {
     if (result.data === null) {
       // First visit: seed with realistic demo data so dashboard & charts shine immediately
       const seeded = createSampleExpenses();
+      expensesRef.current = seeded;
       setExpenses(seeded);
       const saveResult = saveExpensesToStorage(seeded);
       if (saveResult.error) {
         setStorageError(saveResult.error);
       }
     } else {
+      expensesRef.current = result.data;
       setExpenses(result.data);
     }
     setIsLoading(false);
   }, []);
 
-  const persist = useCallback((next: Expense[]) => {
-    setExpenses(next);
-    const { error } = saveExpensesToStorage(next);
-    setStorageError(error ?? null);
-    return !error;
+  // Synchronize changes from other browser tabs/windows
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY && event.key !== null) {
+        return;
+      }
+      if (event.newValue === null) {
+        expensesRef.current = [];
+        setExpenses([]);
+        setStorageError(null);
+        return;
+      }
+      const result = loadExpensesFromStorage();
+      const next = result.data ?? [];
+      expensesRef.current = next;
+      setExpenses(next);
+      setStorageError(result.error ?? null);
+    };
+
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
+
+  // Refresh todayISO on focus / visibility change to handle midnight rollovers
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const syncToday = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+      const current = getTodayISO();
+      setTodayISO((prev) => (prev === current ? prev : current));
+    };
+
+    window.addEventListener("focus", syncToday);
+    document.addEventListener("visibilitychange", syncToday);
+    return () => {
+      window.removeEventListener("focus", syncToday);
+      document.removeEventListener("visibilitychange", syncToday);
+    };
+  }, []);
+
+  const persist = useCallback((next: Expense[]): boolean => {
+    const { error } = saveExpensesToStorage(next);
+    if (error) {
+      setStorageError(error);
+      return false;
+    }
+    expensesRef.current = next;
+    setExpenses(next);
+    setStorageError(null);
+    return true;
+  }, []);
+
+  const tryAddExpense = useCallback(
+    (input: ExpenseInput): { expense: Expense | null; saved: boolean } => {
+      if (!isValidExpenseInput(input)) {
+        setStorageError(
+          "Invalid expense details. Please check the date, amount, category, and description."
+        );
+        return { expense: null, saved: false };
+      }
+
+      const created = createExpenseRecord(input);
+      const saved = persist([created, ...expensesRef.current]);
+      return {
+        expense: saved ? created : null,
+        saved,
+      };
+    },
+    [persist]
+  );
 
   const addExpense = useCallback(
     (input: ExpenseInput): Expense => {
-      const now = new Date().toISOString();
-      const id =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `exp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-      const created: Expense = {
-        id,
-        date: input.date,
-        amount: Math.round(input.amount * 100) / 100,
-        category: input.category,
-        description: input.description.trim(),
-        createdAt: now,
-        updatedAt: now,
-      };
-      persist([created, ...expenses]);
+      const created = createExpenseRecord(input);
+      if (!isValidExpenseInput(input)) {
+        setStorageError(
+          "Invalid expense details. Please check the date, amount, category, and description."
+        );
+        return created;
+      }
+      persist([created, ...expensesRef.current]);
       return created;
     },
-    [expenses, persist]
+    [persist]
   );
 
   const updateExpense = useCallback(
     (id: string, input: ExpenseInput): boolean => {
+      if (!isValidExpenseInput(input)) {
+        setStorageError(
+          "Invalid expense details. Please check the date, amount, category, and description."
+        );
+        return false;
+      }
+      const current = expensesRef.current;
+      if (!current.some((item) => item.id === id)) {
+        setStorageError("Could not update expense because it was not found.");
+        return false;
+      }
       const now = new Date().toISOString();
-      const next = expenses.map((item) =>
+      const next = current.map((item) =>
         item.id === id
           ? {
               ...item,
               date: input.date,
-              amount: Math.round(input.amount * 100) / 100,
+              amount: fromCents(toCents(input.amount)),
               category: input.category,
               description: input.description.trim(),
               updatedAt: now,
@@ -101,28 +222,32 @@ export function useExpenses() {
       );
       return persist(next);
     },
-    [expenses, persist]
+    [persist]
   );
 
   const deleteExpense = useCallback(
     (id: string): boolean => {
-      const next = expenses.filter((item) => item.id !== id);
+      const next = expensesRef.current.filter((item) => item.id !== id);
       return persist(next);
     },
-    [expenses, persist]
+    [persist]
   );
 
-  const clearAllExpenses = useCallback(() => {
-    persist([]);
+  const clearAllExpenses = useCallback((): boolean => {
+    return persist([]);
   }, [persist]);
 
-  const loadSampleData = useCallback(() => {
+  const loadSampleData = useCallback((): boolean => {
     const sample = createSampleExpenses();
-    persist(sample);
+    return persist(sample);
   }, [persist]);
 
   const resetFilters = useCallback(() => {
     setFilters(DEFAULT_FILTERS);
+  }, []);
+
+  const dismissStorageError = useCallback(() => {
+    setStorageError(null);
   }, []);
 
   // Filtered and sorted list
@@ -174,89 +299,129 @@ export function useExpenses() {
     );
   }, [filters]);
 
-  // Analytics & summaries (computed across all expenses, plus filtered subtotal)
-  const analytics = useMemo(() => {
-    const totalSpending = expenses.reduce((sum, e) => sum + e.amount, 0);
-    const filteredTotal = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
+  // Overview analytics computed across all expenses using integer cent math
+  const overviewAnalytics = useMemo(() => {
+    let totalSpendingCents = 0;
 
-    const now = new Date();
-    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const prevMonthKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
+    const [todayYear, todayMonth] = todayISO.split("-").map(Number);
+    const currentMonthDate = new Date(Date.UTC(todayYear, todayMonth - 1, 1));
+    const currentMonthKey = `${currentMonthDate.getUTCFullYear()}-${String(
+      currentMonthDate.getUTCMonth() + 1
+    ).padStart(2, "0")}`;
+    const prevMonthDate = new Date(Date.UTC(todayYear, todayMonth - 2, 1));
+    const prevMonthKey = `${prevMonthDate.getUTCFullYear()}-${String(
+      prevMonthDate.getUTCMonth() + 1
+    ).padStart(2, "0")}`;
 
-    let currentMonthTotal = 0;
+    let currentMonthCents = 0;
     let currentMonthCount = 0;
-    let prevMonthTotal = 0;
+    let prevMonthCents = 0;
 
-    const categoryTotals = new Map<ExpenseCategory, { total: number; count: number }>();
+    const categoryTotals = new Map<
+      ExpenseCategory,
+      { totalCents: number; count: number }
+    >();
     for (const cat of EXPENSE_CATEGORIES) {
-      categoryTotals.set(cat, { total: 0, count: 0 });
+      categoryTotals.set(cat, { totalCents: 0, count: 0 });
     }
+
+    // Last 6 months trend buckets derived from todayISO via UTC math
+    const monthlyTrendBuckets: Array<{
+      key: string;
+      label: string;
+      fullLabel: string;
+      totalCents: number;
+      count: number;
+    }> = [];
+    for (let offset = 5; offset >= 0; offset -= 1) {
+      const d = new Date(Date.UTC(todayYear, todayMonth - 1 - offset, 1));
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
+        2,
+        "0"
+      )}`;
+      const label = SHORT_MONTH_FORMATTER.format(d);
+      const fullLabel = SHORT_MONTH_YEAR_FORMATTER.format(d);
+      monthlyTrendBuckets.push({
+        key,
+        label,
+        fullLabel,
+        totalCents: 0,
+        count: 0,
+      });
+    }
+    const monthMap = new Map(monthlyTrendBuckets.map((m) => [m.key, m]));
 
     for (const expense of expenses) {
+      const amountCents = toCents(expense.amount);
+      totalSpendingCents += amountCents;
+
       const mKey = getMonthKey(expense.date);
       if (mKey === currentMonthKey) {
-        currentMonthTotal += expense.amount;
+        currentMonthCents += amountCents;
         currentMonthCount += 1;
       } else if (mKey === prevMonthKey) {
-        prevMonthTotal += expense.amount;
+        prevMonthCents += amountCents;
       }
+
       const entry = categoryTotals.get(expense.category);
       if (entry) {
-        entry.total += expense.amount;
+        entry.totalCents += amountCents;
         entry.count += 1;
+      }
+
+      const bucket = monthMap.get(mKey);
+      if (bucket) {
+        bucket.totalCents += amountCents;
+        bucket.count += 1;
       }
     }
 
+    const totalSpending = fromCents(totalSpendingCents);
+    const currentMonthTotal = fromCents(currentMonthCents);
+    const prevMonthTotal = fromCents(prevMonthCents);
+
     const monthOverMonthChange =
-      prevMonthTotal > 0
-        ? ((currentMonthTotal - prevMonthTotal) / prevMonthTotal) * 100
+      prevMonthCents > 0
+        ? ((currentMonthCents - prevMonthCents) / prevMonthCents) * 100
         : null;
 
-    const averageExpense = expenses.length > 0 ? totalSpending / expenses.length : 0;
+    const averageExpense =
+      expenses.length > 0 ? totalSpending / expenses.length : 0;
 
-    const categoryBreakdown: CategorySummary[] = EXPENSE_CATEGORIES.map((category) => {
-      const entry = categoryTotals.get(category) ?? { total: 0, count: 0 };
-      return {
-        category,
-        total: entry.total,
-        count: entry.count,
-        percentage: totalSpending > 0 ? (entry.total / totalSpending) * 100 : 0,
-      };
-    }).sort((a, b) => b.total - a.total);
+    const categoryBreakdown: CategorySummary[] = EXPENSE_CATEGORIES.map(
+      (category) => {
+        const entry = categoryTotals.get(category) ?? {
+          totalCents: 0,
+          count: 0,
+        };
+        return {
+          category,
+          total: fromCents(entry.totalCents),
+          count: entry.count,
+          percentage:
+            totalSpendingCents > 0
+              ? (entry.totalCents / totalSpendingCents) * 100
+              : 0,
+        };
+      }
+    ).sort((a, b) => b.total - a.total);
 
     const topCategory =
       categoryBreakdown.length > 0 && categoryBreakdown[0].total > 0
         ? categoryBreakdown[0]
         : null;
 
-    // Last 6 months trend
-    const monthlyTrend: MonthlyPoint[] = [];
-    for (let offset = 5; offset >= 0; offset -= 1) {
-      const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const label = new Intl.DateTimeFormat("en-US", { month: "short" }).format(d);
-      const fullLabel = new Intl.DateTimeFormat("en-US", {
-        month: "short",
-        year: "numeric",
-      }).format(d);
-      monthlyTrend.push({ key, label, fullLabel, total: 0, count: 0 });
-    }
-
-    const monthMap = new Map(monthlyTrend.map((m) => [m.key, m]));
-    for (const expense of expenses) {
-      const bucket = monthMap.get(getMonthKey(expense.date));
-      if (bucket) {
-        bucket.total += expense.amount;
-        bucket.count += 1;
-      }
-    }
+    const monthlyTrend: MonthlyPoint[] = monthlyTrendBuckets.map((bucket) => ({
+      key: bucket.key,
+      label: bucket.label,
+      fullLabel: bucket.fullLabel,
+      total: fromCents(bucket.totalCents),
+      count: bucket.count,
+    }));
 
     return {
       totalSpending,
       totalCount: expenses.length,
-      filteredTotal,
-      filteredCount: filteredExpenses.length,
       currentMonthTotal,
       currentMonthCount,
       prevMonthTotal,
@@ -266,7 +431,27 @@ export function useExpenses() {
       topCategory,
       monthlyTrend,
     };
-  }, [expenses, filteredExpenses]);
+  }, [expenses, todayISO]);
+
+  // Filtered subtotal isolated from overview analytics
+  const filteredSummary = useMemo(() => {
+    const filteredTotalCents = filteredExpenses.reduce(
+      (sum, e) => sum + toCents(e.amount),
+      0
+    );
+    return {
+      filteredTotal: fromCents(filteredTotalCents),
+      filteredCount: filteredExpenses.length,
+    };
+  }, [filteredExpenses]);
+
+  const analytics = useMemo(
+    () => ({
+      ...overviewAnalytics,
+      ...filteredSummary,
+    }),
+    [overviewAnalytics, filteredSummary]
+  );
 
   return {
     expenses,
@@ -277,8 +462,9 @@ export function useExpenses() {
     hasActiveFilters,
     isLoading,
     storageError,
-    dismissStorageError: () => setStorageError(null),
+    dismissStorageError,
     addExpense,
+    tryAddExpense,
     updateExpense,
     deleteExpense,
     clearAllExpenses,
