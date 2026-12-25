@@ -6,16 +6,18 @@ import {
   SpendingInsight,
   TrendSeries,
 } from "../../types/analytics";
-import { getDayOfWeekUTC } from "./dateUtils";
+import { getDayOfWeekUTC, isValidISODate } from "./dateUtils";
 import { fromCents, toCents } from "./calculations";
 
+const USD_CURRENCY_FORMATTER = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 function formatUsd(amount: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  return USD_CURRENCY_FORMATTER.format(amount);
 }
 
 export function generateSpendingInsights(params: {
@@ -152,6 +154,7 @@ export function generateSpendingInsights(params: {
   if (
     kpis.transactionCount >= 3 &&
     kpis.largestExpense &&
+    kpis.totalSpending > 0 &&
     kpis.averageTransaction > 0
   ) {
     const share = (kpis.largestExpense.amount / kpis.totalSpending) * 100;
@@ -183,6 +186,7 @@ export function generateSpendingInsights(params: {
     let weekdayCount = 0;
 
     for (const expense of filteredExpenses) {
+      if (!isValidISODate(expense.date)) continue;
       const dow = getDayOfWeekUTC(expense.date);
       if (dow === 0 || dow === 6) {
         weekendCents += toCents(expense.amount);

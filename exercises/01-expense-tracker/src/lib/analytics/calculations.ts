@@ -17,7 +17,7 @@ import {
   buildDateRangeWindow,
   formatMonthLabelUTC,
   formatShortDateUTC,
-  formatUTCToISO,
+  getLocalTodayISO,
   getMonthEndISO,
   getMonthKeyISO,
   getWeekStartMondayISO,
@@ -26,6 +26,14 @@ import {
   resolvePresetDateRange,
   resolvePreviousComparisonWindow,
 } from "./dateUtils";
+
+const MAX_DAILY_BUCKETS = 366;
+const MAX_WEEKLY_BUCKETS = 260;
+const MAX_MONTHLY_BUCKETS = 240;
+
+function normalizeReferenceDate(referenceDate: string): string {
+  return isValidISODate(referenceDate) ? referenceDate : getLocalTodayISO();
+}
 
 export function toCents(amount: number): number {
   return Math.round(amount * 100);
@@ -80,6 +88,7 @@ export function filterByDateWindow(
   endDate: string
 ): Expense[] {
   return expenses.filter((expense) => {
+    if (!isValidISODate(expense.date)) return false;
     if (startDate && expense.date < startDate) return false;
     if (endDate && expense.date > endDate) return false;
     return true;
@@ -90,8 +99,10 @@ export function resolveActiveDateBounds(
   filters: AnalyticsFilters,
   referenceDate: string
 ): { startDate: string; endDate: string; isInvalid: boolean } {
+  const safeReferenceDate = normalizeReferenceDate(referenceDate);
+
   if (filters.preset !== "custom" && filters.preset !== "all") {
-    const resolved = resolvePresetDateRange(filters.preset, referenceDate);
+    const resolved = resolvePresetDateRange(filters.preset, safeReferenceDate);
     return { ...resolved, isInvalid: false };
   }
 
@@ -110,13 +121,22 @@ export function resolveEffectiveRange(
   filteredExpenses: Expense[],
   referenceDate: string
 ): DateRangeWindow | null {
+  const safeReferenceDate = normalizeReferenceDate(referenceDate);
+
   if (bounds.startDate && bounds.endDate) {
     return buildDateRangeWindow(bounds.startDate, bounds.endDate);
   }
 
-  if (filteredExpenses.length === 0) {
+  const validExpenses = filteredExpenses.filter((expense) =>
+    isValidISODate(expense.date)
+  );
+
+  if (validExpenses.length === 0) {
     if (bounds.startDate) {
-      const end = bounds.startDate > referenceDate ? bounds.startDate : referenceDate;
+      const end =
+        bounds.startDate > safeReferenceDate
+          ? bounds.startDate
+          : safeReferenceDate;
       return buildDateRangeWindow(bounds.startDate, end);
     }
     if (bounds.endDate) {
@@ -125,9 +145,9 @@ export function resolveEffectiveRange(
     return null;
   }
 
-  let minDate = filteredExpenses[0].date;
-  let maxDate = filteredExpenses[0].date;
-  for (const expense of filteredExpenses) {
+  let minDate = validExpenses[0].date;
+  let maxDate = validExpenses[0].date;
+  for (const expense of validExpenses) {
     if (expense.date < minDate) minDate = expense.date;
     if (expense.date > maxDate) maxDate = expense.date;
   }
@@ -204,7 +224,11 @@ export function computePeriodComparison(
   effectiveRange: DateRangeWindow | null,
   referenceDate: string
 ): PeriodComparison {
-  const categoryFiltered = filterByCategories(allExpenses, filters.categories);
+  const safeReferenceDate = normalizeReferenceDate(referenceDate);
+  const categoryFiltered = filterByCategories(
+    allExpenses,
+    filters.categories
+  ).filter((expense) => isValidISODate(expense.date));
 
   if (categoryFiltered.length === 0) {
     return {
@@ -244,12 +268,12 @@ export function computePeriodComparison(
   } else {
     // For "all" or open-ended custom ranges, compare the most recent 30-day window
     // against the immediately preceding 30-day window.
-    const recent30Start = addDaysISO(referenceDate, -29);
+    const recent30Start = addDaysISO(safeReferenceDate, -29);
     const hasRecentActivity = categoryFiltered.some(
-      (e) => e.date >= recent30Start && e.date <= referenceDate
+      (e) => e.date >= recent30Start && e.date <= safeReferenceDate
     );
 
-    let anchorDate = referenceDate;
+    let anchorDate = safeReferenceDate;
     if (!hasRecentActivity) {
       anchorDate = categoryFiltered.reduce(
         (latest, e) => (e.date > latest ? e.date : latest),
@@ -508,7 +532,11 @@ export function computeTrendSeries(
     effectiveRange
   );
 
-  if (!effectiveRange || filteredExpenses.length === 0) {
+  const validExpenses = filteredExpenses.filter((expense) =>
+    isValidISODate(expense.date)
+  );
+
+  if (!effectiveRange || validExpenses.length === 0) {
     return {
       granularity,
       buckets: [],
@@ -516,19 +544,20 @@ export function computeTrendSeries(
       averagePerBucket: 0,
       peakBucket: null,
       activeBucketCount: 0,
+      isTruncated: false,
     };
   }
 
   const buckets: TrendBucket[] = [];
   const bucketMap = new Map<string, TrendBucket>();
+  let isTruncated = false;
 
   if (granularity === "daily") {
     // Protect against extreme multi-year spans if daily is forced manually
-    const MAX_DAILY_BUCKETS = 366;
-    const startDate =
-      effectiveRange.dayCount > MAX_DAILY_BUCKETS
-        ? addDaysISO(effectiveRange.endDate, -(MAX_DAILY_BUCKETS - 1))
-        : effectiveRange.startDate;
+    isTruncated = effectiveRange.dayCount > MAX_DAILY_BUCKETS;
+    const startDate = isTruncated
+      ? addDaysISO(effectiveRange.endDate, -(MAX_DAILY_BUCKETS - 1))
+      : effectiveRange.startDate;
 
     let cursor = startDate;
     while (cursor <= effectiveRange.endDate) {
@@ -547,7 +576,7 @@ export function computeTrendSeries(
       cursor = addDaysISO(cursor, 1);
     }
 
-    for (const expense of filteredExpenses) {
+    for (const expense of validExpenses) {
       const bucket = bucketMap.get(expense.date);
       if (bucket) {
         bucket.total = fromCents(toCents(bucket.total) + toCents(expense.amount));
@@ -557,7 +586,12 @@ export function computeTrendSeries(
   } else if (granularity === "weekly") {
     const firstWeekStart = getWeekStartMondayISO(effectiveRange.startDate);
     const lastWeekStart = getWeekStartMondayISO(effectiveRange.endDate);
-    let cursor = firstWeekStart;
+    const minAllowedWeekStart = addDaysISO(
+      lastWeekStart,
+      -(MAX_WEEKLY_BUCKETS - 1) * 7
+    );
+    isTruncated = firstWeekStart < minAllowedWeekStart;
+    let cursor = isTruncated ? minAllowedWeekStart : firstWeekStart;
     while (cursor <= lastWeekStart) {
       const weekEnd = addDaysISO(cursor, 6);
       const clippedStart =
@@ -585,7 +619,7 @@ export function computeTrendSeries(
       cursor = addDaysISO(cursor, 7);
     }
 
-    for (const expense of filteredExpenses) {
+    for (const expense of validExpenses) {
       const weekKey = getWeekStartMondayISO(expense.date);
       const bucket = bucketMap.get(weekKey);
       if (bucket) {
@@ -596,10 +630,20 @@ export function computeTrendSeries(
   } else {
     const startUTC = parseISODateToUTC(effectiveRange.startDate);
     const endUTC = parseISODateToUTC(effectiveRange.endDate);
-    const startYear = startUTC.getUTCFullYear();
-    const startMonth = startUTC.getUTCMonth();
+    let startYear = startUTC.getUTCFullYear();
+    let startMonth = startUTC.getUTCMonth();
     const endYear = endUTC.getUTCFullYear();
     const endMonth = endUTC.getUTCMonth();
+    const totalMonths =
+      (endYear - startYear) * 12 + (endMonth - startMonth) + 1;
+    if (totalMonths > MAX_MONTHLY_BUCKETS) {
+      isTruncated = true;
+      const clampedStartUTC = new Date(
+        Date.UTC(endYear, endMonth - (MAX_MONTHLY_BUCKETS - 1), 1)
+      );
+      startYear = clampedStartUTC.getUTCFullYear();
+      startMonth = clampedStartUTC.getUTCMonth();
+    }
     const spansMultipleYears = startYear !== endYear;
 
     let y = startYear;
@@ -630,7 +674,7 @@ export function computeTrendSeries(
       m = next.getUTCMonth();
     }
 
-    for (const expense of filteredExpenses) {
+    for (const expense of validExpenses) {
       const mKey = getMonthKeyISO(expense.date);
       const bucket = bucketMap.get(mKey);
       if (bucket) {
@@ -670,5 +714,6 @@ export function computeTrendSeries(
     averagePerBucket,
     peakBucket,
     activeBucketCount,
+    isTruncated,
   };
 }
