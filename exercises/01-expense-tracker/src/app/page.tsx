@@ -8,6 +8,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { ExportModal } from "@/components/export/ExportModal";
 import { ExpenseFiltersBar } from "@/components/ExpenseFiltersBar";
@@ -203,40 +204,51 @@ export default function HomePage() {
               </>
             )}
 
-            {/* Expenses Section (visible in both tabs; focused in Expenses tab) */}
-            <section aria-label="Expenses List" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-semibold text-slate-900">
-                    {activeTab === "overview"
-                      ? "Transactions"
-                      : "All Expenses"}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Search, filter by date or category, edit, or export your
-                    transactions.
-                  </p>
+            {/* Analytics Tab: Dedicated Analytics Dashboard */}
+            {activeTab === "analytics" && (
+              <AnalyticsDashboard
+                expenses={expenses}
+                onAddExpense={handleOpenAdd}
+                onLoadSample={handleLoadSample}
+              />
+            )}
+
+            {/* Expenses Section (visible in Overview and Expenses tabs) */}
+            {activeTab !== "analytics" && (
+              <section aria-label="Expenses List" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      {activeTab === "overview"
+                        ? "Transactions"
+                        : "All Expenses"}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Search, filter by date or category, edit, or export your
+                      transactions.
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <ExpenseFiltersBar
-                filters={filters}
-                onChange={setFilters}
-                onReset={resetFilters}
-                hasActiveFilters={hasActiveFilters}
-              />
+                <ExpenseFiltersBar
+                  filters={filters}
+                  onChange={setFilters}
+                  onReset={resetFilters}
+                  hasActiveFilters={hasActiveFilters}
+                />
 
-              <ExpenseList
-                expenses={filteredExpenses}
-                totalExpenseCount={expenses.length}
-                filteredTotal={analytics.filteredTotal}
-                hasActiveFilters={hasActiveFilters}
-                onEdit={handleOpenEdit}
-                onDeleteRequest={setExpenseToDelete}
-                onAddClick={handleOpenAdd}
-                onResetFilters={resetFilters}
-              />
-            </section>
+                <ExpenseList
+                  expenses={filteredExpenses}
+                  totalExpenseCount={expenses.length}
+                  filteredTotal={analytics.filteredTotal}
+                  hasActiveFilters={hasActiveFilters}
+                  onEdit={handleOpenEdit}
+                  onDeleteRequest={setExpenseToDelete}
+                  onAddClick={handleOpenAdd}
+                  onResetFilters={resetFilters}
+                />
+              </section>
+            )}
           </div>
         )}
       </main>

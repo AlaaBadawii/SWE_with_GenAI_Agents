@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./tests/register-paths.mjs --test tests/*.test.ts"
+    "test": "npm run test:export && npm run test:analytics",
+    "test:export": "node --import ./tests/register-paths.mjs --test tests/*.test.ts",
+    "test:analytics": "node scripts/run-tests.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

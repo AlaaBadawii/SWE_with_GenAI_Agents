@@ -2,7 +2,7 @@
 
 import { Download, Plus, Wallet } from "lucide-react";
 
-export type ActiveTab = "overview" | "expenses";
+export type ActiveTab = "overview" | "analytics" | "expenses";
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -55,6 +55,17 @@ export function Header({
           </button>
           <button
             type="button"
+            onClick={() => onTabChange("analytics")}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+              activeTab === "analytics"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Analytics
+          </button>
+          <button
+            type="button"
             onClick={() => onTabChange("expenses")}
             className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium transition ${
               activeTab === "expenses"
@@ -94,7 +105,7 @@ export function Header({
 
       {/* Mobile Tab Switcher */}
       <div className="border-t border-slate-100 px-4 py-2 md:hidden">
-        <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => onTabChange("overview")}
@@ -105,6 +116,17 @@ export function Header({
             }`}
           >
             Dashboard
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange("analytics")}
+            className={`rounded-lg py-1.5 text-center text-sm font-medium transition ${
+              activeTab === "analytics"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600"
+            }`}
+          >
+            Analytics
           </button>
           <button
             type="button"
