@@ -8,9 +8,10 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:export && npm run test:analytics",
-    "test:export": "node --import ./tests/register-paths.mjs --test tests/*.test.ts",
-    "test:analytics": "node scripts/run-tests.mjs"
+    "test": "npm run test:export && npm run test:analytics && npm run test:integration",
+    "test:export": "node --import ./tests/register-paths.mjs --test tests/export.test.ts",
+    "test:analytics": "node scripts/run-tests.mjs",
+    "test:integration": "node --import ./tests/register-paths.mjs --test tests/integration.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",
