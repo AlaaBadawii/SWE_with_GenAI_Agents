@@ -2,7 +2,7 @@ import type { Expense } from "@/types/expense";
 import { describeFilterScope } from "./filters";
 import type { ExportFilterCriteria, ExportSummary } from "./types";
 
-const FORMULA_TRIGGER_PATTERN = /^[=+\-@\t\r]/;
+const FORMULA_TRIGGER_PATTERN = /^(?:[\t\r]|[\s\u00A0]*[=+\-@|])/;
 
 export function escapeCsvCell(value: string | number): string {
   if (typeof value === "number") {

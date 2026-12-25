@@ -290,6 +290,28 @@ describe("Meaningful Filename Generation", () => {
       "ledgerflow-expenses-all-2026-12-25.csv"
     );
   });
+
+  it("neutralizes Windows reserved device names in custom filenames", () => {
+    assert.equal(sanitizeFilenameStem("CON"), "export-CON");
+    assert.equal(sanitizeFilenameStem("aux.pdf"), "export-aux");
+    assert.equal(sanitizeFilenameStem("COM1"), "export-COM1");
+    assert.equal(sanitizeFilenameStem("LPT9"), "export-LPT9");
+    assert.equal(sanitizeFilenameStem("nul.backup.csv"), "export-nul.backup");
+    assert.equal(
+      buildExportFilename({
+        format: "pdf",
+        filters: DEFAULT_EXPORT_FILTERS,
+        customFilename: "aux.pdf",
+        generatedDate: "2026-12-25",
+      }),
+      "export-aux.pdf"
+    );
+    // Still caps length at 96 characters after prefixing
+    const longReserved = `prn.${"a".repeat(120)}`;
+    const sanitizedLong = sanitizeFilenameStem(longReserved);
+    assert.ok(sanitizedLong.startsWith("export-prn."));
+    assert.equal(sanitizedLong.length, 96);
+  });
 });
 
 describe("CSV Export Formatter", () => {
@@ -300,6 +322,13 @@ describe("CSV Export Formatter", () => {
     assert.equal(escapeCsvCell("+1234"), "'+1234");
     assert.equal(escapeCsvCell("-cmd"), "'-cmd");
     assert.equal(escapeCsvCell("@HYPERLINK"), "'@HYPERLINK");
+    assert.equal(escapeCsvCell("|calc"), "'|calc");
+    assert.equal(escapeCsvCell("  =SUM(A1:A10)"), "'  =SUM(A1:A10)");
+    assert.equal(escapeCsvCell("\u00A0+1234"), "'\u00A0+1234");
+    assert.equal(escapeCsvCell("\n=cmd|' /C calc'!A0"), "\"'\n=cmd|' /C calc'!A0\"");
+    assert.equal(escapeCsvCell("\t=1+1"), "'\t=1+1");
+    assert.equal(escapeCsvCell("\rplain"), "\"'\rplain\"");
+    assert.equal(escapeCsvCell("  |powershell"), "'  |powershell");
     assert.equal(escapeCsvCell(42.5), "42.5");
   });
 
@@ -425,6 +454,59 @@ describe("PDF Export Formatter", () => {
 
   it("sanitizes special Unicode punctuation and accents safely for PDF", () => {
     assert.equal(sanitizePdfText("Café — “Latte” & ‘Brioche’…"), 'Cafe - "Latte" & \'Brioche\'...');
+    assert.equal(sanitizePdfText("東京ランチ"), "[Non-Latin text]");
+    assert.equal(sanitizePdfText("🚀🎉"), "[Non-Latin text]");
+    assert.equal(sanitizePdfText(""), "");
+    assert.equal(sanitizePdfText("   "), "");
+  });
+
+  it("renders non-Latin fallback and fits high-value summary cards without overflow", () => {
+    const highValueExpenses: Expense[] = [
+      makeExpense({
+        id: "exp-high-1",
+        date: "2026-12-20",
+        amount: 999999.99,
+        category: "Transportation",
+        description: "東京出張 Shinkansen",
+      }),
+      makeExpense({
+        id: "exp-high-2",
+        date: "2026-12-21",
+        amount: 1000000.0,
+        category: "Transportation",
+        description: "東京ランチ",
+      }),
+    ];
+    const summary = computeExportSummary(highValueExpenses);
+    const pdfBytes = buildPdfExport(highValueExpenses, summary, {
+      includeSummary: true,
+      filters: DEFAULT_EXPORT_FILTERS,
+      generatedAt: "2026-12-25T07:45:00.000Z",
+    });
+
+    const pdfText = assertValidPdfStructure(pdfBytes);
+    assert.ok(pdfText.includes("($1,999,999.99) Tj"));
+    assert.ok(pdfText.includes("(Transportation) Tj"));
+    assert.ok(pdfText.includes("([Non-Latin text]) Tj"));
+
+    // Extreme amount should step down font size cleanly while remaining structurally valid
+    const extremeExpenses: Expense[] = [
+      makeExpense({
+        id: "exp-extreme",
+        date: "2026-12-22",
+        amount: 123456789012.34,
+        category: "Transportation",
+        description: "Extreme value test",
+      }),
+    ];
+    const extremeSummary = computeExportSummary(extremeExpenses);
+    const extremePdf = buildPdfExport(extremeExpenses, extremeSummary, {
+      includeSummary: true,
+      filters: DEFAULT_EXPORT_FILTERS,
+      generatedAt: "2026-12-25T07:45:00.000Z",
+    });
+    const extremeText = assertValidPdfStructure(extremePdf);
+    assert.match(extremeText, /\/F2 (?:8\.5|9|9\.5|10|10\.5|11) Tf[\s\S]*?\(\$123,456,789,012\.34\) Tj/);
   });
 
   it("generates a structurally valid PDF with summary, category breakdown, and escaped text", () => {
@@ -639,6 +721,58 @@ describe("Export Orchestrator and Error Handling", () => {
       if (!failResult.ok) {
         assert.match(failResult.error, /Quota exceeded/);
       }
+    } finally {
+      (globalThis as unknown as Record<string, unknown>).window = originalWindow;
+      (globalThis as unknown as Record<string, unknown>).document = originalDocument;
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
+  });
+
+  it("supports deferred object URL revocation when revokeDelayMs is provided", async () => {
+    const generated = generateExport(
+      SAMPLE_EXPENSES,
+      {
+        format: "pdf",
+        filters: DEFAULT_EXPORT_FILTERS,
+        includeSummary: true,
+      },
+      fixedNow
+    );
+    assert.equal(generated.ok, true);
+    if (!generated.ok) return;
+
+    const originalWindow = globalThis.window;
+    const originalDocument = globalThis.document;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
+    let revokedUrl: string | null = null;
+    const fakeLink = {
+      href: "",
+      download: "",
+      style: { display: "" },
+      parentNode: { removeChild() {} },
+      click() {},
+    };
+
+    try {
+      (globalThis as unknown as Record<string, unknown>).window = {};
+      (globalThis as unknown as Record<string, unknown>).document = {
+        createElement: () => fakeLink,
+        body: { appendChild: () => {} },
+      };
+      URL.createObjectURL = () => "blob:deferred-export-url";
+      URL.revokeObjectURL = (url: string) => {
+        revokedUrl = url;
+      };
+
+      const res = triggerBrowserDownload(generated.payload, { revokeDelayMs: 25 });
+      assert.equal(res.ok, true);
+      assert.equal(revokedUrl, null, "URL should not be revoked synchronously");
+
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      assert.equal(revokedUrl, "blob:deferred-export-url");
     } finally {
       (globalThis as unknown as Record<string, unknown>).window = originalWindow;
       (globalThis as unknown as Record<string, unknown>).document = originalDocument;

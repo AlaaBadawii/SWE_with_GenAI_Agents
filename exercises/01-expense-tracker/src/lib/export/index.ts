@@ -169,7 +169,8 @@ export function generateExport(
 }
 
 export function triggerBrowserDownload(
-  payload: ExportPayload
+  payload: ExportPayload,
+  options?: { revokeDelayMs?: number }
 ): { ok: true } | { ok: false; error: string } {
   if (
     typeof window === "undefined" ||
@@ -185,11 +186,16 @@ export function triggerBrowserDownload(
 
   let objectUrl: string | null = null;
   let link: HTMLAnchorElement | null = null;
+  let downloadInitiated = false;
 
   try {
     const blobPart: BlobPart =
       payload.content instanceof Uint8Array
-        ? new Uint8Array(payload.content)
+        ? payload.content.buffer instanceof ArrayBuffer &&
+          payload.content.byteOffset === 0 &&
+          payload.content.byteLength === payload.content.buffer.byteLength
+          ? payload.content.buffer
+          : new Uint8Array(payload.content)
         : payload.content;
     const blob = new Blob([blobPart], { type: payload.mimeType });
     objectUrl = URL.createObjectURL(blob);
@@ -199,6 +205,7 @@ export function triggerBrowserDownload(
     link.style.display = "none";
     document.body.appendChild(link);
     link.click();
+    downloadInitiated = true;
     return { ok: true };
   } catch (err) {
     const detail =
@@ -214,10 +221,25 @@ export function triggerBrowserDownload(
       link.parentNode.removeChild(link);
     }
     if (objectUrl) {
-      try {
-        URL.revokeObjectURL(objectUrl);
-      } catch {
-        // Ignore cleanup errors
+      const urlToRevoke = objectUrl;
+      const revoke = () => {
+        try {
+          URL.revokeObjectURL(urlToRevoke);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+
+      const revokeDelayMs = options?.revokeDelayMs;
+      if (
+        downloadInitiated &&
+        typeof revokeDelayMs === "number" &&
+        revokeDelayMs > 0 &&
+        typeof setTimeout === "function"
+      ) {
+        setTimeout(revoke, revokeDelayMs);
+      } else {
+        revoke();
       }
     }
   }

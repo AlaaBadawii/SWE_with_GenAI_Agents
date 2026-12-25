@@ -42,7 +42,7 @@ function fmtRgb(rgb: RgbColor): string {
 }
 
 export function sanitizePdfText(input: string): string {
-  return input
+  const cleaned = input
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, "-")
@@ -54,6 +54,11 @@ export function sanitizePdfText(input: string): string {
     .replace(/[^\x20-\x7E]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  if (cleaned.length === 0 && input.trim().length > 0) {
+    return "[Non-Latin text]";
+  }
+  return cleaned;
 }
 
 function escapePdfString(text: string): string {
@@ -80,13 +85,57 @@ function estimateCharWidth(char: string, fontSize: number, bold: boolean): numbe
   return fontSize * factor * (bold ? 1.05 : 1);
 }
 
-function measureTextWidth(text: string, fontSize: number, bold = false): number {
-  const safe = sanitizePdfText(text);
+function measureSanitizedWidth(
+  safe: string,
+  fontSize: number,
+  bold = false
+): number {
   let width = 0;
   for (let i = 0; i < safe.length; i += 1) {
     width += estimateCharWidth(safe[i], fontSize, bold);
   }
   return width;
+}
+
+function measureTextWidth(text: string, fontSize: number, bold = false): number {
+  return measureSanitizedWidth(sanitizePdfText(text), fontSize, bold);
+}
+
+function fitSingleLineText(
+  text: string,
+  maxWidth: number,
+  baseSize: number,
+  minSize = 8.5,
+  bold = false
+): { text: string; size: number } {
+  const safe = sanitizePdfText(text);
+  if (!safe) return { text: "", size: baseSize };
+
+  for (
+    let size = baseSize;
+    size >= minSize;
+    size = Number((size - 0.5).toFixed(2))
+  ) {
+    if (measureSanitizedWidth(safe, size, bold) <= maxWidth) {
+      return { text: safe, size };
+    }
+  }
+
+  const ellipsis = "...";
+  const ellipsisWidth = measureSanitizedWidth(ellipsis, minSize, bold);
+  const budget = Math.max(0, maxWidth - ellipsisWidth);
+  let truncated = "";
+  let width = 0;
+  for (let i = 0; i < safe.length; i += 1) {
+    const ch = safe[i];
+    const chWidth = estimateCharWidth(ch, minSize, bold);
+    if (width + chWidth > budget) {
+      break;
+    }
+    truncated += ch;
+    width += chWidth;
+  }
+  return { text: `${truncated.trimEnd()}${ellipsis}`, size: minSize };
 }
 
 function wrapText(
@@ -98,37 +147,49 @@ function wrapText(
   const safe = sanitizePdfText(text);
   if (!safe) return [""];
 
+  const spaceWidth = estimateCharWidth(" ", fontSize, bold);
   const words = safe.split(" ");
   const lines: string[] = [];
   let currentLine = "";
+  let currentWidth = 0;
 
   for (const word of words) {
-    const candidate = currentLine ? `${currentLine} ${word}` : word;
-    if (measureTextWidth(candidate, fontSize, bold) <= maxWidth) {
-      currentLine = candidate;
+    const wordWidth = measureSanitizedWidth(word, fontSize, bold);
+
+    if (currentLine) {
+      if (currentWidth + spaceWidth + wordWidth <= maxWidth) {
+        currentLine = `${currentLine} ${word}`;
+        currentWidth += spaceWidth + wordWidth;
+        continue;
+      }
+      lines.push(currentLine);
+      currentLine = "";
+      currentWidth = 0;
+    }
+
+    if (wordWidth <= maxWidth) {
+      currentLine = word;
+      currentWidth = wordWidth;
       continue;
     }
 
-    if (currentLine) {
-      lines.push(currentLine);
-      currentLine = "";
-    }
-
     // Break oversized single word if needed
-    if (measureTextWidth(word, fontSize, bold) > maxWidth) {
-      let chunk = "";
-      for (const ch of word) {
-        if (measureTextWidth(chunk + ch, fontSize, bold) <= maxWidth) {
-          chunk += ch;
-        } else {
-          if (chunk) lines.push(chunk);
-          chunk = ch;
-        }
+    let chunk = "";
+    let chunkWidth = 0;
+    for (let i = 0; i < word.length; i += 1) {
+      const ch = word[i];
+      const chWidth = estimateCharWidth(ch, fontSize, bold);
+      if (chunkWidth + chWidth <= maxWidth) {
+        chunk += ch;
+        chunkWidth += chWidth;
+      } else {
+        if (chunk) lines.push(chunk);
+        chunk = ch;
+        chunkWidth = chWidth;
       }
-      currentLine = chunk;
-    } else {
-      currentLine = word;
     }
+    currentLine = chunk;
+    currentWidth = chunkWidth;
   }
 
   if (currentLine) {
@@ -222,9 +283,12 @@ class PdfPageBuilder {
   }
 }
 
+type PdfObject =
+  | { kind: "text"; body: string }
+  | { kind: "stream"; bytes: Uint8Array };
+
 function assemblePdfDocument(pageStreams: string[]): Uint8Array {
   const encoder = new TextEncoder();
-  const objectBodies: string[] = [];
 
   // Object 1: Catalog
   // Object 2: Pages
@@ -237,28 +301,36 @@ function assemblePdfDocument(pageStreams: string[]): Uint8Array {
     nextObjId += 2; // Page object + Content stream object
   }
 
-  objectBodies.push("<< /Type /Catalog /Pages 2 0 R >>");
-  objectBodies.push(
-    `<< /Type /Pages /Kids [${pageObjectIds
-      .map((id) => `${id} 0 R`)
-      .join(" ")}] /Count ${pageObjectIds.length} >>`
-  );
-  objectBodies.push(
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-  );
-  objectBodies.push(
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
-  );
+  const objects: PdfObject[] = [
+    { kind: "text", body: "<< /Type /Catalog /Pages 2 0 R >>" },
+    {
+      kind: "text",
+      body: `<< /Type /Pages /Kids [${pageObjectIds
+        .map((id) => `${id} 0 R`)
+        .join(" ")}] /Count ${pageObjectIds.length} >>`,
+    },
+    {
+      kind: "text",
+      body: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    },
+    {
+      kind: "text",
+      body: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    },
+  ];
 
   for (let i = 0; i < pageStreams.length; i += 1) {
     const contentObjId = pageObjectIds[i] + 1;
-    const stream = pageStreams[i];
-    const streamLength = encoder.encode(stream).length;
+    const streamBytes = encoder.encode(pageStreams[i]);
 
-    objectBodies.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjId} 0 R >>`
-    );
-    objectBodies.push(`<< /Length ${streamLength} >>\nstream\n${stream}\nendstream`);
+    objects.push({
+      kind: "text",
+      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjId} 0 R >>`,
+    });
+    objects.push({
+      kind: "stream",
+      bytes: streamBytes,
+    });
   }
 
   const chunks: Uint8Array[] = [];
@@ -268,25 +340,32 @@ function assemblePdfDocument(pageStreams: string[]): Uint8Array {
   const pushStr = (str: string) => {
     const bytes = encoder.encode(str);
     chunks.push(bytes);
-    currentOffset += bytes.length;
+    currentOffset += bytes.byteLength;
   };
 
   const pushBytes = (bytes: Uint8Array) => {
     chunks.push(bytes);
-    currentOffset += bytes.length;
+    currentOffset += bytes.byteLength;
   };
 
   pushStr("%PDF-1.4\n");
   pushBytes(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
 
-  for (let i = 0; i < objectBodies.length; i += 1) {
+  for (let i = 0; i < objects.length; i += 1) {
     const objId = i + 1;
+    const obj = objects[i];
     offsets.push(currentOffset);
-    pushStr(`${objId} 0 obj\n${objectBodies[i]}\nendobj\n`);
+    if (obj.kind === "text") {
+      pushStr(`${objId} 0 obj\n${obj.body}\nendobj\n`);
+    } else {
+      pushStr(`${objId} 0 obj\n<< /Length ${obj.bytes.byteLength} >>\nstream\n`);
+      pushBytes(obj.bytes);
+      pushStr("\nendstream\nendobj\n");
+    }
   }
 
   const xrefOffset = currentOffset;
-  const totalObjects = objectBodies.length + 1;
+  const totalObjects = objects.length + 1;
   pushStr(`xref\n0 ${totalObjects}\n`);
   pushStr("0000000000 65535 f \n");
   for (let i = 1; i < offsets.length; i += 1) {
@@ -297,12 +376,12 @@ function assemblePdfDocument(pageStreams: string[]): Uint8Array {
     `trailer\n<< /Size ${totalObjects} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
   );
 
-  const totalBytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const totalBytes = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
   const output = new Uint8Array(totalBytes);
   let cursor = 0;
   for (const chunk of chunks) {
     output.set(chunk, cursor);
-    cursor += chunk.length;
+    cursor += chunk.byteLength;
   }
   return output;
 }
@@ -470,9 +549,16 @@ export function buildPdfExport(
         size: 6.8,
         color: COLOR_SLATE_500,
       });
-      page.drawText(card.value, x + 8, cursorY + 31, {
+      const fittedValue = fitSingleLineText(
+        card.value,
+        cardWidth - 16,
+        11.5,
+        8.5,
+        true
+      );
+      page.drawText(fittedValue.text, x + 8, cursorY + 31, {
         font: "F2",
-        size: 11.5,
+        size: fittedValue.size,
         color: COLOR_SLATE_900,
       });
       const subLines = wrapText(card.sub, cardWidth - 16, 6.8, false);
