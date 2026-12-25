@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Pencil, Plus, Receipt, SearchX, Trash2 } from "lucide-react";
 import { CATEGORY_STYLES } from "@/lib/constants";
 import { formatCurrency, formatDisplayDate } from "@/lib/format";
@@ -17,7 +18,7 @@ interface ExpenseListProps {
   onResetFilters: () => void;
 }
 
-export function ExpenseList({
+export const ExpenseList = memo(function ExpenseList({
   expenses,
   totalExpenseCount,
   filteredTotal,
@@ -221,4 +222,4 @@ export function ExpenseList({
       </div>
     </div>
   );
-}
+});

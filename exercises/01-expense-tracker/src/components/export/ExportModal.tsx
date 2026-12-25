@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowUpDown,
@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { CATEGORY_STYLES } from "@/lib/constants";
 import {
   buildExportFilename,
@@ -29,7 +30,7 @@ import {
   triggerBrowserDownload,
   validateExportFilters,
 } from "@/lib/export";
-import { formatCurrency, getTodayISO } from "@/lib/format";
+import { getTodayISO } from "@/lib/format";
 import {
   EXPENSE_CATEGORIES,
   Expense,
@@ -37,6 +38,7 @@ import {
   ExpenseFilters,
   SortOption,
 } from "@/types/expense";
+import { ExportPreviewPanel } from "./ExportPreviewPanel";
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -77,20 +79,17 @@ const FORMAT_OPTIONS: Array<{
   },
 ];
 
-function getDateOffsetISO(daysAgo: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - daysAgo);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function getDateOffsetISO(daysAgo: number, todayISO: string = getTodayISO()): string {
+  const [year, month, day] = todayISO.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(year, month - 1, day - daysAgo));
+  const y = utcDate.getUTCFullYear();
+  const m = String(utcDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(utcDate.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function getMonthStartISO(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}-01`;
+function getMonthStartISO(todayISO: string = getTodayISO()): string {
+  return `${todayISO.slice(0, 7)}-01`;
 }
 
 function buildInitialExportFilters(
@@ -139,9 +138,18 @@ export function ExportModal({
   const [exportError, setExportError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
-  // Sync initial export filters whenever modal opens
+  const wasOpenRef = useRef(false);
+  const dialogRef = useModalAccessibility({ isOpen, onClose });
+
+  // Sync initial export filters only on false -> true open transition
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     const initial = buildInitialExportFilters(activeViewFilters);
     setFilters(initial.filters);
     setSyncedFromView(initial.syncedFromView);
@@ -150,44 +158,36 @@ export function ExportModal({
     setIsExporting(false);
   }, [isOpen, activeViewFilters]);
 
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
   const validationErrors = useMemo(
-    () => validateExportFilters(filters),
-    [filters]
+    () => (isOpen ? validateExportFilters(filters) : []),
+    [isOpen, filters]
   );
 
   const hasValidationErrors = validationErrors.length > 0;
 
   const matchingExpenses = useMemo(() => {
-    if (hasValidationErrors) return [];
+    if (!isOpen || hasValidationErrors) return [];
     return filterExpensesForExport(expenses, filters);
-  }, [expenses, filters, hasValidationErrors]);
+  }, [isOpen, expenses, filters, hasValidationErrors]);
 
   const previewSummary = useMemo(
-    () => computeExportSummary(matchingExpenses),
-    [matchingExpenses]
+    () => (isOpen ? computeExportSummary(matchingExpenses) : null),
+    [isOpen, matchingExpenses]
   );
 
   const previewFilename = useMemo(
     () =>
-      buildExportFilename({
-        format,
-        filters,
-        customFilename,
-      }),
-    [format, filters, customFilename]
+      isOpen
+        ? buildExportFilename({
+            format,
+            filters,
+            customFilename,
+          })
+        : "",
+    [isOpen, format, filters, customFilename]
   );
 
-  if (!isOpen) return null;
+  if (!isOpen || !previewSummary) return null;
 
   const isEmptySource = expenses.length === 0;
   const isEmptyMatch = !isEmptySource && !hasValidationErrors && matchingExpenses.length === 0;
@@ -215,19 +215,19 @@ export function ExportModal({
     } else if (preset === "this-month") {
       setFilters((prev) => ({
         ...prev,
-        startDate: getMonthStartISO(),
+        startDate: getMonthStartISO(today),
         endDate: today,
       }));
     } else if (preset === "30d") {
       setFilters((prev) => ({
         ...prev,
-        startDate: getDateOffsetISO(30),
+        startDate: getDateOffsetISO(29, today),
         endDate: today,
       }));
     } else {
       setFilters((prev) => ({
         ...prev,
-        startDate: getDateOffsetISO(90),
+        startDate: getDateOffsetISO(89, today),
         endDate: today,
       }));
     }
@@ -297,7 +297,11 @@ export function ExportModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div className="flex items-center gap-3">
@@ -708,85 +712,16 @@ export function ExportModal({
           </label>
 
           {/* Live Export Preview */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Export Preview
-              </span>
-              <span
-                className="max-w-full truncate rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-slate-600 ring-1 ring-slate-200"
-                title={previewFilename}
-              >
-                {previewFilename}
-              </span>
-            </div>
-
-            {isEmptyMatch ? (
-              <div className="mt-3 flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50/80 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs font-medium text-amber-900">
-                  No expenses match the selected date range and category filters.
-                </p>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
-                  >
-                    Reset filters
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFilters((prev) => ({ ...prev, scope: "all" }))
-                    }
-                    className="rounded-lg bg-amber-700 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-amber-800"
-                  >
-                    Export all
-                  </button>
-                </div>
-              </div>
-            ) : hasValidationErrors ? (
-              <p className="mt-2.5 text-xs font-medium text-rose-600">
-                Fix the highlighted filter error above to preview and export your
-                data.
-              </p>
-            ) : (
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg bg-white p-2.5 ring-1 ring-slate-200/80">
-                  <span className="block text-[11px] text-slate-500">
-                    Records
-                  </span>
-                  <span className="mt-0.5 block text-sm font-bold text-slate-900">
-                    {previewSummary.totalExpenses}
-                  </span>
-                </div>
-                <div className="rounded-lg bg-white p-2.5 ring-1 ring-slate-200/80">
-                  <span className="block text-[11px] text-slate-500">
-                    Total Spending
-                  </span>
-                  <span className="mt-0.5 block text-sm font-bold text-slate-900">
-                    {formatCurrency(previewSummary.totalAmount)}
-                  </span>
-                </div>
-                <div className="rounded-lg bg-white p-2.5 ring-1 ring-slate-200/80">
-                  <span className="block text-[11px] text-slate-500">
-                    Average
-                  </span>
-                  <span className="mt-0.5 block text-sm font-bold text-slate-900">
-                    {formatCurrency(previewSummary.averageAmount)}
-                  </span>
-                </div>
-                <div className="rounded-lg bg-white p-2.5 ring-1 ring-slate-200/80">
-                  <span className="block text-[11px] text-slate-500">
-                    Top Category
-                  </span>
-                  <span className="mt-0.5 block truncate text-sm font-bold text-slate-900">
-                    {previewSummary.topCategory?.category ?? "—"}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
+          <ExportPreviewPanel
+            previewFilename={previewFilename}
+            isEmptyMatch={isEmptyMatch}
+            hasValidationErrors={hasValidationErrors}
+            previewSummary={previewSummary}
+            onResetFilters={handleResetFilters}
+            onExportAll={() =>
+              setFilters((prev) => ({ ...prev, scope: "all" }))
+            }
+          />
         </div>
 
         {/* Footer */}

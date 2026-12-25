@@ -16,20 +16,17 @@ interface ExpenseFiltersBarProps {
   hasActiveFilters: boolean;
 }
 
-function getDateOffsetISO(daysAgo: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - daysAgo);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function getDateOffsetISO(daysAgo: number, todayISO: string = getTodayISO()): string {
+  const [year, month, day] = todayISO.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(year, month - 1, day - daysAgo));
+  const y = utcDate.getUTCFullYear();
+  const m = String(utcDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(utcDate.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function getMonthStartISO(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}-01`;
+function getMonthStartISO(todayISO: string = getTodayISO()): string {
+  return `${todayISO.slice(0, 7)}-01`;
 }
 
 export function ExpenseFiltersBar({
@@ -43,11 +40,11 @@ export function ExpenseFiltersBar({
     if (preset === "all") {
       onChange({ ...filters, startDate: "", endDate: "" });
     } else if (preset === "this-month") {
-      onChange({ ...filters, startDate: getMonthStartISO(), endDate: today });
+      onChange({ ...filters, startDate: getMonthStartISO(today), endDate: today });
     } else if (preset === "30d") {
-      onChange({ ...filters, startDate: getDateOffsetISO(30), endDate: today });
+      onChange({ ...filters, startDate: getDateOffsetISO(29, today), endDate: today });
     } else {
-      onChange({ ...filters, startDate: getDateOffsetISO(90), endDate: today });
+      onChange({ ...filters, startDate: getDateOffsetISO(89, today), endDate: today });
     }
   };
 

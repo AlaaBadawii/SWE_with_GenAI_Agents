@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useDeferredValue, useState } from "react";
 import {
   AlertCircle,
   Database,
@@ -19,8 +19,9 @@ import { SpendingCharts } from "@/components/SpendingCharts";
 import { SummaryCards } from "@/components/SummaryCards";
 import { ToastContainer } from "@/components/Toast";
 import { useExpenses } from "@/hooks/useExpenses";
+import { useToasts } from "@/hooks/useToasts";
 import { formatCurrency } from "@/lib/format";
-import { Expense, ExpenseCategory, ToastMessage } from "@/types/expense";
+import { Expense, ExpenseCategory } from "@/types/expense";
 
 function DashboardSkeleton() {
   return (
@@ -71,81 +72,116 @@ export default function HomePage() {
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const { toasts, pushToast, dismissToast } = useToasts();
 
-  const pushToast = useCallback(
-    (type: ToastMessage["type"], message: string) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, type, message }]);
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3800);
-    },
-    []
-  );
+  const deferredExpenses = useDeferredValue(filteredExpenses);
+  const deferredFilteredTotal = useDeferredValue(analytics.filteredTotal);
 
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const handleOpenAdd = () => {
+  const handleOpenAdd = useCallback(() => {
     setEditingExpense(null);
     setIsFormOpen(true);
-  };
+  }, []);
 
-  const handleOpenEdit = (expense: Expense) => {
+  const handleOpenEdit = useCallback((expense: Expense) => {
     setEditingExpense(expense);
     setIsFormOpen(true);
-  };
+  }, []);
 
-  const handleFormSubmit = (values: {
-    date: string;
-    amount: number;
-    category: ExpenseCategory;
-    description: string;
-  }) => {
-    if (editingExpense) {
-      updateExpense(editingExpense.id, values);
-      pushToast(
-        "success",
-        `Updated "${values.description}" (${formatCurrency(values.amount)})`
-      );
-    } else {
-      addExpense(values);
-      pushToast(
-        "success",
-        `Added "${values.description}" (${formatCurrency(values.amount)})`
-      );
-    }
-  };
+  const handleCloseForm = useCallback(() => {
+    setIsFormOpen(false);
+    setEditingExpense(null);
+  }, []);
 
-  const handleConfirmDelete = () => {
-    if (!expenseToDelete) return;
-    deleteExpense(expenseToDelete.id);
-    pushToast("info", `Deleted "${expenseToDelete.description}"`);
+  const handleCloseExport = useCallback(() => {
+    setIsExportOpen(false);
+  }, []);
+
+  const handleCancelDelete = useCallback(() => {
     setExpenseToDelete(null);
-  };
+  }, []);
 
-  const handleOpenExport = () => {
+  const handleCancelClearAll = useCallback(() => {
+    setConfirmClearAll(false);
+  }, []);
+
+  const handleFormSubmit = useCallback(
+    (values: {
+      date: string;
+      amount: number;
+      category: ExpenseCategory;
+      description: string;
+    }) => {
+      if (editingExpense) {
+        const updated = updateExpense(editingExpense.id, values);
+        if (updated) {
+          pushToast(
+            "success",
+            `Updated "${values.description}" (${formatCurrency(values.amount)})`
+          );
+        }
+      } else {
+        const created = addExpense(values);
+        if (created) {
+          pushToast(
+            "success",
+            `Added "${values.description}" (${formatCurrency(values.amount)})`
+          );
+        }
+      }
+    },
+    [editingExpense, updateExpense, addExpense, pushToast]
+  );
+
+  const handleConfirmDelete = useCallback(() => {
+    if (!expenseToDelete) return;
+    const deleted = deleteExpense(expenseToDelete.id);
+    if (deleted) {
+      pushToast("info", `Deleted "${expenseToDelete.description}"`);
+    }
+    setExpenseToDelete(null);
+  }, [expenseToDelete, deleteExpense, pushToast]);
+
+  const handleOpenExport = useCallback(() => {
     setIsExportOpen(true);
-  };
+  }, []);
 
-  const handleSelectCategoryFromChart = (category: ExpenseCategory | "All") => {
-    setFilters((prev) => ({ ...prev, category }));
-  };
+  const handleSelectCategoryFromChart = useCallback(
+    (category: ExpenseCategory | "All") => {
+      setFilters((prev) => ({ ...prev, category }));
+    },
+    [setFilters]
+  );
 
-  const handleLoadSample = () => {
-    loadSampleData();
+  const handleLoadSample = useCallback(() => {
+    const result = loadSampleData();
     resetFilters();
-    pushToast("success", "Loaded sample expense dataset.");
-  };
+    if ((result as unknown) !== false) {
+      pushToast("success", "Loaded sample expense dataset.");
+    }
+  }, [loadSampleData, resetFilters, pushToast]);
 
-  const handleConfirmClearAll = () => {
-    clearAllExpenses();
+  const handleConfirmClearAll = useCallback(() => {
+    const result = clearAllExpenses();
     resetFilters();
     setConfirmClearAll(false);
-    pushToast("info", "Cleared all expenses from local storage.");
-  };
+    if ((result as unknown) !== false) {
+      pushToast("info", "Cleared all expenses from local storage.");
+    }
+  }, [clearAllExpenses, resetFilters, pushToast]);
+
+  const handleExportSuccess = useCallback(
+    (message: string) => {
+      pushToast("success", message);
+    },
+    [pushToast]
+  );
+
+  const handleExportError = useCallback(
+    (message: string) => {
+      pushToast("error", message);
+    },
+    [pushToast]
+  );
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -238,9 +274,9 @@ export default function HomePage() {
                 />
 
                 <ExpenseList
-                  expenses={filteredExpenses}
+                  expenses={deferredExpenses}
                   totalExpenseCount={expenses.length}
-                  filteredTotal={analytics.filteredTotal}
+                  filteredTotal={deferredFilteredTotal}
                   hasActiveFilters={hasActiveFilters}
                   onEdit={handleOpenEdit}
                   onDeleteRequest={setExpenseToDelete}
@@ -286,10 +322,7 @@ export default function HomePage() {
       <ExpenseFormModal
         isOpen={isFormOpen}
         editingExpense={editingExpense}
-        onClose={() => {
-          setIsFormOpen(false);
-          setEditingExpense(null);
-        }}
+        onClose={handleCloseForm}
         onSubmit={handleFormSubmit}
       />
 
@@ -305,7 +338,7 @@ export default function HomePage() {
             : ""
         }
         confirmLabel="Delete Expense"
-        onCancel={() => setExpenseToDelete(null)}
+        onCancel={handleCancelDelete}
         onConfirm={handleConfirmDelete}
       />
 
@@ -315,7 +348,7 @@ export default function HomePage() {
         title="Clear all expenses?"
         description="This will permanently remove all recorded expenses from localStorage on this browser."
         confirmLabel="Clear All"
-        onCancel={() => setConfirmClearAll(false)}
+        onCancel={handleCancelClearAll}
         onConfirm={handleConfirmClearAll}
       />
 
@@ -324,9 +357,9 @@ export default function HomePage() {
         isOpen={isExportOpen}
         expenses={expenses}
         activeViewFilters={filters}
-        onClose={() => setIsExportOpen(false)}
-        onExportSuccess={(message) => pushToast("success", message)}
-        onExportError={(message) => pushToast("error", message)}
+        onClose={handleCloseExport}
+        onExportSuccess={handleExportSuccess}
+        onExportError={handleExportError}
       />
 
       {/* Toast Notifications */}
