@@ -10,15 +10,19 @@ This guide explains how to add, edit, delete, search, filter, and sort expenses 
 2. Fill in all four required fields in the **Add New Expense** modal:
    - **Amount (USD)**: A positive number with up to 2 decimal places (from `$0.01` up to `$1,000,000`).
    - **Date**: Defaults to today's local date; pick any valid calendar date between `2000` and `2100`.
-   - **Category**: Choose one of `Food`, `Transportation`, `Entertainment`, `Shopping`, `Bills`, or `Other`.
    - **Description**: A short note between `2` and `140` characters (a live character counter appears in the top-right of the field).
+   - **Category**: Choose one of `Food`, `Transportation`, `Entertainment`, `Shopping`, `Bills`, or `Other`.
+     - As you type a description (2+ characters), LedgerFlow may display a compact **Suggested: \<Category\>** chip directly below the Category buttons with a plain-language reason (for example, `Based on "internet", "bill"` or `Matches past "Joe's Bagels"`).
+     - Suggestions are strictly **suggest-only**: LedgerFlow never changes your selected category automatically. Click **Apply** to select the suggested category, or click **×** to dismiss it.
 3. Click **Add Expense** to save.
+
+> **Screenshot Note**: The historical screenshot below (`add-expense-modal.png`) predates the updated field order (**Description** above **Category**) and the inline suggestion chip slot below the Category buttons.
 
 ![Add New Expense Modal](../assets/add-expense-modal.png)
 
 **Expected outcome**: The modal closes, a green confirmation toast appears in the bottom-right corner, the expense is saved to browser `localStorage`, and all summary cards, charts, and transaction totals update immediately.
 
-> **Tip**: Press `Escape` or click outside the modal at any time to close without saving.
+> **Tip**: Press `Escape` or click outside the modal at any time to close without saving. You can turn inline suggestions off or back on at any time using **Smart suggestions: On/Off** in the page footer; deleting or clearing expenses immediately removes their influence from future suggestions.
 
 ---
 

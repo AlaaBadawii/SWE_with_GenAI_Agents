@@ -64,10 +64,11 @@ export interface Expense {
 | `MonthlyPoint` | Single bucket in the overview 6-month trend (`key` as `YYYY-MM`, `label`, `fullLabel`, `total`, `count`). |
 | `ToastMessage` | Transient notification payload (`id`, `type: "success" \| "error" \| "info"`, `message`). |
 
-### Analytics & Export Domain Types
+### Analytics, Export, & Smart Categorization Domain Types
 
 - **Analytics Types** ([`src/types/analytics.ts`](../../src/types/analytics.ts)): Defines `DateRangePreset`, `TrendGranularity`, `ResolvedGranularity`, `AnalyticsFilters`, `DateRangeWindow`, `AnalyticsKpis`, `CategoryAnalyticsItem`, `TrendBucket`, `TrendSeries`, `ComparisonStatus`, `PeriodMetricsSnapshot`, `CategoryShift`, `PeriodComparison`, `InsightTone`, `InsightKind`, `SpendingInsight`, and `AnalyticsDashboardData`. See [Analytics Dashboard Reference](./analytics-dashboard.md).
 - **Export Types** ([`src/lib/export/types.ts`](../../src/lib/export/types.ts)): Defines `ExportFormat`, `ExportScope`, `ExportFilterCriteria`, `ExportOptions`, `ExportValidationErrorCode`, `ExportValidationError`, `ExportSummary`, `ExportPayload`, and `ExportResult`. See [Modular Data Export System Reference](./export-system.md).
+- **Categorization Types** ([`src/types/categorization.ts`](../../src/types/categorization.ts)): Defines `SuggestionSource`, `CategorizationInput`, `CategorySuggestion`, `TrainCategorizerOptions`, `CategoryScoreBreakdown`, `PriorTerm`, `PhraseMemoryEntry`, and `CategorizerModel`. See [Smart Expense Categorization Reference](./smart-categorization.md).
 
 ---
 
@@ -86,11 +87,12 @@ Validation is implemented as pure functions `isValidCalendarDate`, `isValidExpen
 
 ## Persistence (`localStorage`)
 
-LedgerFlow has no backend server or database; all persisted application state lives in a single browser `localStorage` key. Analytics and export filter selections are ephemeral UI state and are not persisted across reloads.
+LedgerFlow has no backend server or database; all persisted expense data lives in the primary `expense-tracker:v1:expenses` key, accompanied by one optional `< 10` byte boolean UI preference for smart suggestions. Analytics filters, export selections, and the in-memory categorization model are ephemeral and never persisted (zero ML feedback logs or model weights are stored).
 
 | Key | Constant & Module | Schema | Retention / Cap |
 | :--- | :--- | :--- | :--- |
 | `expense-tracker:v1:expenses` | `STORAGE_KEY` in [`src/lib/constants.ts`](../../src/lib/constants.ts); read/written in [`src/lib/storage.ts`](../../src/lib/storage.ts) | `Expense[]` JSON array | Uncapped (bounded by browser `localStorage` quota) |
+| `expense-tracker:v1:smart-categorization-enabled` | `SMART_CATEGORIZATION_STORAGE_KEY` in [`src/hooks/useCategorizer.ts`](../../src/hooks/useCategorizer.ts) | Literal `"true"` or `"false"` (defaults to `true` when absent/unreadable) | `< 10` bytes; best-effort `try/catch` (never blocks Expense CRUD on `QuotaExceededError`); synced across tabs via `StorageEvent` (including `key === null`) |
 
 ### Hydration & First-Visit Seeding
 

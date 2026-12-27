@@ -5,7 +5,7 @@
 | **Feature ID** | `04-ml-expense-categorization` |
 | **Feature Name** | Smart Expense Categorization (Client-Side 2-Tier MVP) |
 | **Specification Revision** | `1.0` |
-| **Status** | `Approved` (2026-12-27) |
+| **Status** | `Verified` (2026-12-27) |
 | **Target Project** | `exercises/01-expense-tracker` (LedgerFlow) |
 | **Baseline Commit** | `767eda8` (`main`) |
 | **Feature Branch** | `feature/ml-expense-categorization` |
@@ -32,3 +32,4 @@
 | Revision | Date | Reviewer | Status | Notes |
 | :---: | :--- | :--- | :---: | :--- |
 | `1.0` | 2026-12-27 | User (explicit human approval) | `Approved` | Project-level SDD baseline and `04-ml-expense-categorization` Revision 1.0 explicitly approved for implementation on `feature/ml-expense-categorization` |
+| `1.0` | 2026-12-27 | Implementation & Verification Gate | `Verified` | All 12 tasks (`TASK-01`–`TASK-12`), `AC-1`–`AC-11`, 101/101 tests, `typecheck`, `lint`, `next build`, holdout ablations, and desktop/mobile runtime QA passed |

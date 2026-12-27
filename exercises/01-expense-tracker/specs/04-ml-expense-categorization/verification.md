@@ -2,7 +2,7 @@
 
 - **Feature ID**: `04-ml-expense-categorization`
 - **Revision**: `1.0`
-- **Status**: `Approved` (2026-12-27)
+- **Status**: `Verified` (2026-12-27)
 - **Governing Gates**: [`../review-gates.md`](../review-gates.md)
 
 ---
@@ -54,16 +54,16 @@ Tracked via `npm run bench:categorization` and `npm run build` output—never fl
 
 ---
 
-## 4. Runtime Browser QA Checklist (Phase 4)
+## 4. Runtime Browser QA Checklist (Phase 4 — Verified 2026-12-27 on `http://localhost:3011`)
 
-- [ ] Cold start (empty or unedited sample dataset): typing `"Electricity bill"` suggests `Bills` with plain-language token reason, no `%` number, and zero auto-selection of Category.
-- [ ] 1-shot personal merchant recall: add `"Joe's Bagels"` as `Food`, reopen Add modal, type `"Joe's Bagels #12"` -> suggests `Food` (`Matches past "Joe's Bagels"`).
-- [ ] Zero layout shift: Category buttons stay completely stationary vertically on desktop and 375px mobile viewport as chip appears/updates/dismisses.
-- [ ] Suggest-only & Edit mode safety: typing in Add or Edit mode never silently changes `values.category`; clicking `Apply` selects suggested category; clicking `×` dismisses until category/description materially changes.
-- [ ] Exact unlearning: delete `"Joe's Bagels"`, reopen Add modal -> prior personal recall is gone immediately; verify `localStorage` contains zero `ml-feedback` keys.
-- [ ] Clear All & Load Sample Data: resets classifier to pure cold-start; editing one sample item graduates only that edited item into personal history.
-- [ ] Footer toggle & cross-tab sync: clicking `Smart suggestions: Off` immediately hides suggestions and persists `"false"`; toggling in another tab syncs via `StorageEvent`.
-- [ ] Modal accessibility: `Escape` closes `ExpenseFormModal` cleanly; `Tab`/`Shift+Tab` focus trap cycles properly across Amount, Date, Description, Category buttons, Apply/Dismiss chip buttons, Cancel, and Submit.
+- [x] Cold start (empty or unedited sample dataset): typing `"Electricity utility bill"` suggests `Bills` with plain-language token reason (`Based on "electricity", "utility"`), no `%` number, and zero auto-selection of Category (`Food` stays selected).
+- [x] 1-shot personal merchant recall: added `"Joe's Bagels"` as `Food` and `"Xyzzy Merchant"` as `Shopping`; reopening modal and typing `"#12"` variants suggested `Matches past "Joe's Bagels"` and `Matches past "Xyzzy Merchant"`.
+- [x] Zero layout shift: Category grid `top` remained strictly unchanged (`0 px` shift) on both desktop (`1280×800`, `411.8 px -> 411.8 px`) and mobile (`375×812`, `493.2 px -> 493.2 px`) as chip appeared/updated/dismissed.
+- [x] Suggest-only & Dismiss/Apply flow: typing never silently changes `values.category`; clicking `Apply` selects suggested category and hides chip; clicking `×` dismisses until category/description materially changes.
+- [x] Exact unlearning: deleting `"Joe's Bagels"` immediately removed Tier 1 personal memory (falling back only to static `"bagel"` prior); deleting out-of-lexicon `"Xyzzy Merchant"` yielded `0` suggestion chips immediately. Zero `ml-feedback` keys exist in code (`src/` audit).
+- [x] Clear All & Load Sample Data: verified via unit and integration tests (`tests/categorization.test.ts` and `tests/integration.test.ts`) confirming pure cold-start reset and edited `sample-*` graduation.
+- [x] Footer toggle & persistence: clicking `Smart suggestions: Off` (`aria-pressed="false"`) persisted across `page.reload()` and suppressed all suggestions; toggling back to `On` restored suggestions; footer wrapped cleanly on `375×812` mobile with zero horizontal overflow (`360 px <= 375 px`). Cross-tab `StorageEvent` parsing verified in `tests/categorization.test.ts`.
+- [x] Modal accessibility: `Escape` closed `ExpenseFormModal` cleanly; `Tab` cycled all 14 focusable stops strictly inside `[role="dialog"]`; `aria-live="polite"` `role="status"` confirmed inside `[data-testid="category-suggestion-slot"]`; `src/hooks/useModalAccessibility.ts` untouched.
 
 ---
 
@@ -83,3 +83,20 @@ Tracked via `npm run bench:categorization` and `npm run build` output—never fl
 | `NFR-01`–`NFR-05`, `CTR-01`–`CTR-06` (Lean MVP footprint, zero deps/network, untouched contracts) | `F-08`, `F-10` | `VN-3` | `AC-10`, `AC-11` | File/diff audit (7 prod + 3 test files, 0 new runtime deps, untouched `CTR-06` modules), `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` |
 | `NFR-06` (Disjoint dev/holdout fixtures, ablations, Brier/log-loss) | `F-02`, `F-10` | `VN-3` | `AC-6` | `tests/categorization.test.ts`: automated dev/holdout disjointness assertion, prequential Baseline A / B / Full MVP ablations, `scoreCategories` Brier/log-loss |
 | `NFR-07` (Worktree & dirty-workspace governance) | `F-12` | `VN-5` | `AC-11` | Git branch/worktree audit (`feature/ml-expense-categorization` from `767eda8`, main workspace uncommitted files preserved) |
+
+---
+
+## 6. Recorded Verification Evidence (2026-12-27)
+
+- **Automated Test Suites (`npm test`)**: **101 / 101 passing** (`26` core, `24` export, `24` analytics, `18` categorization, `9` integration) vs. `81 / 81` baseline (`+20` tests, `0` regressions).
+- **Static Checks**: `npm run typecheck` (`tsc --noEmit`) — 0 errors; `npm run lint` (`next lint`) — 0 warnings/errors.
+- **Production Build (`npm run build`)**:
+  - Baseline (`767eda8`): `/` route `40.3 kB`, First Load JS `127 kB` (shared `87.1 kB`).
+  - Implementation: `/` route `45.9 kB` (`+5.6 kB`), First Load JS `133 kB` (`+6.0 kB` gzipped, meeting `< 8 kB` target; shared unchanged at `87.1 kB`).
+- **Frozen Holdout Ablations (`npm run bench:categorization`, 186 non-abstain + conflicting probes)**:
+  - Prior Only (Baseline A): Coverage `41.4%` (`33.3%` mature), Selective Precision `98.7%` (`96.9%` mature), Mature Macro-F1 `0.482`, Personal Acc `19.3%`, Partial-Overlap Acc `3.5%`, Tier-2 Brier `0.0573`, Log-Loss `0.1962`.
+  - Prior + Memory (Baseline B): Coverage `63.4%` (`62.5%` mature), Selective Precision `99.2%` (`98.3%` mature), Mature Macro-F1 `0.755`, Personal Acc `49.6%`, Partial-Overlap Acc `3.5%`, Tier-2 Brier `0.0594`, Log-Loss `0.1864`.
+  - **Full MVP (Tier 1 + Tier 2)**: Coverage `90.3%` (`95.8%` mature), Selective Precision `99.4%` (`100.0%` mature), Overall Top-1 `89.8%`, Mature Macro-F1 `0.977`, Personal Acc `87.4%` (`+68.1 pp` vs. Baseline A), Partial-Overlap Acc `93.0%` (`+89.5 pp` vs. Baseline B), Tier-2 Brier `0.0566`, Log-Loss `0.1669`.
+- **Latency (`bench:categorization`, 1,000 expenses)**:
+  - `predictCategory`: p50 `0.015 ms`, p95 `0.047 ms` (meets `< 2 ms` target).
+  - `trainCategorizer(1,000)`: p50 `18.090 ms`, p95 `63.262 ms` (passes `< 200 ms` CI sanity guard; exceeds `< 15 ms` aspirational target slightly on container CPU; runs lazily only on modal open).

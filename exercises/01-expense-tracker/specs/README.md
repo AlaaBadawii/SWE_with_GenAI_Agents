@@ -31,7 +31,7 @@ Feature specifications live in numbered subdirectories under `specs/NN-<feature-
 | `01-core-expense-tracker` | Implemented prior to SDD adoption (documented in `docs/`) | `Verified` (Legacy baseline) | Core CRUD, validation, `localStorage`, overview dashboard |
 | `02-analytics-dashboard` | Implemented prior to SDD adoption (documented in `docs/`) | `Verified` (Legacy baseline) | Dedicated Analytics tab and pure `src/lib/analytics/` engine |
 | `03-data-export` | Implemented prior to SDD adoption (documented in `docs/`) | `Verified` (Legacy baseline) | Modular CSV, JSON v1.0, and PDF 1.4 export system |
-| `04-ml-expense-categorization` | [`04-ml-expense-categorization/`](./04-ml-expense-categorization/README.md) | `Approved` (Rev 1.0) | Client-side 2-tier smart categorization MVP |
+| `04-ml-expense-categorization` | [`04-ml-expense-categorization/`](./04-ml-expense-categorization/README.md) | `Verified` (Rev 1.0) | Client-side 2-tier smart categorization MVP |
 
 ---
 

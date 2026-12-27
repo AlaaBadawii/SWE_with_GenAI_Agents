@@ -28,6 +28,7 @@ flowchart TB
 
     subgraph State["Client State & Storage"]
         UseExp["src/hooks/useExpenses.ts<br/>CRUD, View Filters, Sort, Overview Summaries"]
+        UseCat["src/hooks/useCategorizer.ts<br/>Lazy 2-Tier Model & On/Off Preference"]
         ExpStore["src/lib/storage.ts<br/>localStorage (expense-tracker:v1:expenses)"]
     end
 
@@ -37,7 +38,7 @@ flowchart TB
         Charts["SpendingCharts.tsx<br/>6-Month Bar + Category Donut SVG"]
         Filters["ExpenseFiltersBar.tsx<br/>Search, Category, Dates, Sort"]
         List["ExpenseList.tsx<br/>Desktop Table + Mobile Cards"]
-        Form["ExpenseFormModal.tsx<br/>Add / Edit + Validation"]
+        Form["ExpenseFormModal.tsx<br/>Add / Edit + Validation + CategorySuggestionChip"]
         Confirm["DeleteConfirmModal.tsx<br/>Single Delete & Clear All"]
         Toast["Toast.tsx<br/>Transient Notifications"]
     end
@@ -52,8 +53,14 @@ flowchart TB
         ExportLib["src/lib/export/<br/>filters, filename, csv, json, pdf"]
     end
 
+    subgraph CategorizationSystem["Smart Categorization Engine"]
+        CatLib["src/lib/categorization/<br/>tokenizer, priors, model (2-Tier NB)"]
+    end
+
     Page --> UseExp
+    Page --> UseCat
     UseExp <--> ExpStore
+    UseCat --> CatLib
 
     Page --> Header
     Page --> Cards
@@ -92,6 +99,7 @@ LedgerFlow avoids external state libraries by keeping shared expense persistence
 | State Owner | Managed State | Derived / Computed Values |
 | :--- | :--- | :--- |
 | [`useExpenses`](../../src/hooks/useExpenses.ts) | `expenses`, `filters`, `isLoading`, `storageError` | `filteredExpenses`, `hasActiveFilters`, `analytics` (overview summaries: `totalSpending`, `totalCount`, `filteredTotal`, `filteredCount`, `currentMonthTotal`, `currentMonthCount`, `prevMonthTotal`, `monthOverMonthChange`, `averageExpense`, `categoryBreakdown`, `topCategory`, `monthlyTrend`) |
+| [`useCategorizer`](../../src/hooks/useCategorizer.ts) | `enabled` (persisted via optional boolean preference key), `referenceDate` (refreshed on modal open) | Lazy memoized `CategorizerModel` rebuilt only while `isFormOpen && enabled` is true; exposes `predict(description)` |
 | [`HomePage`](../../src/app/page.tsx) | `activeTab`, `isFormOpen`, `isExportOpen`, `editingExpense`, `expenseToDelete`, `confirmClearAll` (plus `toasts` via [`useToasts`](../../src/hooks/useToasts.ts)) | Coordinates callbacks between header, overview charts, analytics tab, expense list (`useDeferredValue`), modals, and toasts (up to 4 visible toasts, auto-dismissed after `3800 ms` with timer cleanup) |
 | [`AnalyticsDashboard`](../../src/components/analytics/AnalyticsDashboard.tsx) | `filters` (`AnalyticsFilters`: `preset`, `startDate`, `endDate`, `categories`, `granularity`) | Memoized `dashboard` (`AnalyticsDashboardData`) computed by `computeAnalyticsDashboard(expenses, filters)` in [`src/lib/analytics/index.ts`](../../src/lib/analytics/index.ts), plus `hasActiveFilters` and `isBoundedPeriod` |
 | [`ExportModal`](../../src/components/export/ExportModal.tsx) | `format`, `filters` (`ExportFilterCriteria`), `includeSummary`, `customFilename`, `syncedFromView`, `exportError`, `isExporting` | Memoized `validationErrors`, `matchingExpenses`, `previewSummary`, and `previewFilename` computed via [`src/lib/export/index.ts`](../../src/lib/export/index.ts) |
@@ -123,7 +131,10 @@ exercises/01-expense-tracker/
 │   ├── core.test.ts                       # Unit tests for dates, validation, format, and constants (13 tests)
 │   ├── storage-reliability.test.ts        # Unit tests for storage integrity & validation helpers (13 tests)
 │   ├── export.test.ts                     # Unit tests for modular export system (24 tests)
-│   └── integration.test.ts                # Cross-module analytics + export integration tests (7 tests)
+│   ├── categorization.test.ts             # Smart categorization unit, security, unlearning & ablation tests (18 tests)
+│   ├── bench-categorization.ts            # Non-gating prequential ablation & latency benchmark script
+│   ├── fixtures/                          # Strictly disjoint dev & frozen holdout evaluation corpora
+│   └── integration.test.ts                # Cross-module analytics, export & categorization integration tests (9 tests)
 ├── next.config.mjs                        # Next.js config (reactStrictMode: true, baseline security headers)
 ├── package.json                           # Dependencies and npm scripts
 ├── postcss.config.mjs                     # PostCSS with Tailwind CSS and Autoprefixer
@@ -137,6 +148,7 @@ exercises/01-expense-tracker/
     │   └── page.tsx                       # HomePage 3-tab shell & modal orchestration
     ├── components/
     │   ├── CategoryIcon.tsx               # Maps ExpenseCategory -> Lucide icon
+    │   ├── CategorySuggestionChip.tsx     # Zero-shift suggest-only inline chip + polite aria-live announcer
     │   ├── DeleteConfirmModal.tsx         # Single delete & clear-all confirmation dialog
     │   ├── ExpenseFiltersBar.tsx          # Search, category, date range, presets, and sort bar
     │   ├── ExpenseFormModal.tsx           # Add / edit expense modal with inline validation
@@ -158,6 +170,7 @@ exercises/01-expense-tracker/
     │       ├── ExportModal.tsx            # Multi-format CSV/JSON/PDF export dialog
     │       └── ExportPreviewPanel.tsx     # Live filename badge, summary tiles & empty-match recovery UI
     ├── hooks/
+    │   ├── useCategorizer.ts              # Lazy memoized 2-tier classifier hook + optional boolean toggle
     │   ├── useExpenses.ts                 # Expense CRUD, atomic storage, cross-tab sync, overview stats
     │   ├── useModalAccessibility.ts       # Shared modal Escape, focus trap, and focus restoration hook
     │   └── useToasts.ts                   # Bounded toast notification queue with timer cleanup
@@ -173,6 +186,11 @@ exercises/01-expense-tracker/
     │   │   ├── dateUtils.ts               # UTC/DST-safe ISO date arithmetic & window resolution
     │   │   ├── index.ts                   # computeAnalyticsDashboard orchestrator & barrel exports
     │   │   └── insights.ts                # Deterministic rule-based spending insights engine
+    │   ├── categorization/                # Pure 2-tier smart categorization engine (zero React/DOM deps)
+    │   │   ├── index.ts                   # Production-only barrel exports
+    │   │   ├── model.ts                   # Tier 1 exact memory + Tier 2 unified Dirichlet-smoothed NB
+    │   │   ├── priors.ts                  # Compile-checked 6-category cold-start lexical priors
+    │   │   └── tokenizer.ts               # NFKD/apostrophe/plural normalization, phraseKey & curated phrases
     │   └── export/                        # Modular CSV, JSON, and PDF 1.4 export engine
     │       ├── csv.ts                     # RFC 4180 CSV builder + CWE-1236 formula guard
     │       ├── filename.ts                # Meaningful filename builder + sanitization
@@ -183,6 +201,7 @@ exercises/01-expense-tracker/
     │       └── types.ts                   # Export contracts, defaults, MIME types, error codes
     └── types/
         ├── analytics.ts                   # Analytics filter, KPI, trend, comparison & insight types
+        ├── categorization.ts              # Smart categorization model, input, suggestion & score contracts
         └── expense.ts                     # Core Expense, filter, sort, overview & toast types
 ```
 
@@ -191,7 +210,7 @@ exercises/01-expense-tracker/
 ## Architectural Decisions & Trade-Offs
 
 1. **Client-Only Persistence**: Using `localStorage` avoids server setup and keeps financial data completely private on the user's device, at the cost of no multi-device sync, authentication, or server-side backup.
-2. **Zero-Dependency Charts, PDF & Testing**: Custom SVG charts (`SpendingCharts.tsx`, `SpendingTrendChart.tsx`, `CategoryDistributionPanel.tsx`), a raw PDF 1.4 writer (`src/lib/export/pdf.ts`), and Node's native `node:test` runner keep production dependencies minimal (`40.3 kB` route size, `127 kB` First Load JS for `/`). The trade-off for raw PDF generation is that output uses built-in Type1 Helvetica (`/WinAnsiEncoding`, printable ASCII after NFKD transliteration with `[Non-Latin text]` fallback) and uncompressed content streams.
+2. **Zero-Dependency Charts, PDF, Categorization & Testing**: Custom SVG charts (`SpendingCharts.tsx`, `SpendingTrendChart.tsx`, `CategoryDistributionPanel.tsx`), a raw PDF 1.4 writer (`src/lib/export/pdf.ts`), a pure TypeScript 2-tier categorization engine (`src/lib/categorization/`), and Node's native `node:test` runner keep production dependencies minimal (`45.9 kB` route size, `133 kB` First Load JS for `/` — `+6.0 kB` over the `127 kB` pre-categorization baseline). The trade-off for raw PDF generation is that output uses built-in Type1 Helvetica (`/WinAnsiEncoding`, printable ASCII after NFKD transliteration with `[Non-Latin text]` fallback) and uncompressed content streams.
 3. **Pure, Decoupled Domain Engines**: Both `src/lib/analytics/` and `src/lib/export/` are pure TypeScript modules with no React or DOM dependencies (except `triggerBrowserDownload`, which guards browser globals). Both use integer cent arithmetic to avoid IEEE-754 floating-point drift, enabling deterministic unit testing and verified cross-module parity in [`tests/integration.test.ts`](../../tests/integration.test.ts).
 4. **Overview vs. Dedicated Analytics Separation**: The default **Dashboard** tab preserves fast at-a-glance overview metrics and immediate access to the Transactions table, while the **Analytics** tab provides deep multi-period, multi-category, and granularity controls without cluttering daily expense entry.
 
@@ -203,4 +222,5 @@ exercises/01-expense-tracker/
 - [Data Model, Validation, and Storage](./data-model-and-storage.md)
 - [Analytics Dashboard Reference](./analytics-dashboard.md)
 - [Modular Data Export System Reference](./export-system.md)
+- [Smart Expense Categorization Reference](./smart-categorization.md)
 - [Comparative Export Branch Analysis (Historical)](../../code-analysis.md)

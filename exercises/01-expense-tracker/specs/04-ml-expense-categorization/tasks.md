@@ -2,7 +2,7 @@
 
 - **Feature ID**: `04-ml-expense-categorization`
 - **Revision**: `1.0`
-- **Status**: `Approved` (2026-12-27)
+- **Status**: `Verified` (2026-12-27)
 - **Approved Scope Reference**: [`../../development_plan.txt`](../../development_plan.txt) §6–§7
 
 > Implementation MUST NOT begin until this specification is explicitly marked `Approved` per [`../sdd-protocol.md`](../sdd-protocol.md).
@@ -83,3 +83,22 @@
 - **TASK-12 — Update Documentation & Final Conformance Audit**:
   - Update `README.md`, `docs/dev/architecture.md`, `docs/dev/data-model-and-storage.md`, `docs/user/managing-expenses.md` (new field order + screenshot refresh note), and concise smart categorization docs grounded in verified implementation.
   - Review full `git diff` confirming untouched modules (`CTR-06`), zero unrelated changes, and complete Gate 3 conformance before issuing final report (no unauthorized merge/push).
+
+---
+
+## 3. Task Completion Record (2026-12-27)
+
+| Task ID | Status | Delivered Artifact(s) / Evidence |
+| :--- | :---: | :--- |
+| `TASK-01` | Done | Human approval recorded; scoped spec commit `da1ae82`; baseline build captured (`40.3 kB` / `127 kB` First Load JS) |
+| `TASK-02` | Done | `src/types/categorization.ts` (`CTR-01`, canonical `TrainCategorizerOptions`) |
+| `TASK-03` | Done | `src/lib/categorization/tokenizer.ts` (`FR-02`, `NFR-02`, `VN-3`, ES5-target-compatible `RegExp`) |
+| `TASK-04` | Done | `src/lib/categorization/priors.ts` (`FR-04`, balanced 6-category compile-checked priors + `CURATED_PHRASES`) |
+| `TASK-05` | Done | `src/lib/categorization/model.ts`, `src/lib/categorization/index.ts` (`FR-01`, `FR-03`–`FR-05`, `VN-1`–`VN-3`) |
+| `TASK-06` | Done | `tests/fixtures/categorization-dev.ts` (`132` items, tuned & locked) and frozen disjoint `tests/fixtures/categorization-holdout.ts` (`192` items + adversarial slices) |
+| `TASK-07` | Done | `tests/categorization.test.ts` (`18/18` passing) and `tests/bench-categorization.ts` |
+| `TASK-08` | Done | `src/hooks/useCategorizer.ts` (`FR-06`, `FR-12`, `CTR-03`, `VN-4`) |
+| `TASK-09` | Done | `src/components/CategorySuggestionChip.tsx` (`FR-09`, `FR-11`, `CTR-04`, fixed `36 px` slot) |
+| `TASK-10` | Done | `src/components/ExpenseFormModal.tsx` (reordered, suggest-only, fixed slot below Category grid) and `src/app/page.tsx` (lazy wiring + wrapped footer toggle) |
+| `TASK-11` | Done | `tests/integration.test.ts` (`9/9` passing), `package.json`, `npm test` (`101/101`), `typecheck`, `lint`, `next build` (`+6.0 kB` First Load JS), `bench:categorization`, and desktop/mobile runtime QA |
+| `TASK-12` | Done | Updated `README.md`, `docs/dev/architecture.md`, `docs/dev/data-model-and-storage.md`, `docs/user/managing-expenses.md`, added `docs/dev/smart-categorization.md`, and audited full diff |
