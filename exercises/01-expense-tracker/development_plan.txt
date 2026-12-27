@@ -1,0 +1,677 @@
+================================================================================
+LEDGERFLOW (exercises/01-expense-tracker)
+SMART EXPENSE CATEGORIZATION — REVISED MVP IMPLEMENTATION PLAN (REV 2)
+================================================================================
+
+Document Status : Revised Pre-Implementation Plan (Post Independent Review)
+Target Project  : exercises/01-expense-tracker (LedgerFlow Personal Expense Tracker)
+Methodology     : Standard Feature Development (current project default per AGENTS.md;
+                  SDD is NOT initialized unless explicitly requested)
+Baseline Commit : 767eda8 (main)
+Review Basis    : exercises/01-expense-tracker/development_plan_review.md
+Code Modified   : None (planning phase only)
+
+
+--------------------------------------------------------------------------------
+0. EXECUTIVE SUMMARY & MVP ARCHITECTURAL DIRECTION
+--------------------------------------------------------------------------------
+
+This revision replaces the overengineered 3-tier/feedback-persisting v1 draft
+with a lean, mathematically coherent, KISS/YAGNI-aligned MVP that resolves all
+eight blocking review findings (F-01 through F-08) and all four non-blocking
+findings (F-09 through F-12).
+
+Core MVP Architecture:
+  A zero-dependency, 100% client-side, pure-TypeScript categorization assistant
+  under src/lib/categorization/ derived EXCLUSIVELY from current eligible
+  Expense[] records—with ZERO persistent ML feedback storage.
+
+  1. Tier 1 — Exact Normalized Phrase Memory (Short-Circuit):
+     Matches repeated personal merchants/descriptions (e.g., "Joe's Bagels",
+     "Trader Joe's #412") directly from recency-weighted user Expense[] when
+     category dominance >= 0.75. Avoids double-counting with Naive Bayes and
+     abstains when an exact phrase has conflicting user history.
+  2. Tier 2 — Simplified Multinomial Naive Bayes with Cold-Start Pseudo-Counts:
+     Folds a compile-checked 6-category lexical prior directly into the word
+     unigram (plus curated multi-word lexicon phrase) count table as Dirichlet
+     pseudo-counts, using Dirichlet background smoothing (Zhai & Lafferty) and
+     strict out-of-vocabulary (OOV) token skipping. Operates on a single
+     coherent log-probability scale that is unconditionally immune to small-N
+     empty-class Laplace bias and large-N class-imbalance denominator inversion.
+  3. Suggest-Only, Zero-Shift UX:
+     Reorders ExpenseFormModal fields to [Amount & Date] -> [Description] ->
+     [Category] and renders a compact, non-shifting inline suggestion chip with
+     1-click Apply and human-readable token reasons (no auto-selection, no raw
+     confidence percentages, no nested settings modal).
+  4. Lazy Rebuild & Exact Unlearning:
+     Model state is built lazily only while ExpenseFormModal is open and is
+     automatically invalidated whenever Expense[] changes—guaranteeing exact,
+     instant unlearning on create, edit, delete, clear-all, sample reload, and
+     cross-tab sync with zero orphaned telemetry state.
+
+
+================================================================================
+1. VERIFIED BASELINE, ASSUMPTIONS, & KNOWN LIMITATIONS
+================================================================================
+
+1.1 Verified Codebase Facts (Directly Confirmed Against Repo)
+  - Baseline branch/commit: main @ 767eda8 (Standard Feature Development; no
+    specs/ directory and no project-level AGENTS.md, per
+    docs/engineering-workflow-and-sdd.md).
+  - Baseline verification: 81/81 tests passing (26 core, 24 export, 24
+    analytics, 7 integration), strict tsc --noEmit clean, next lint clean.
+  - Stack & contracts: Next.js 14.2.18, React 18.3.1, TypeScript 5.6.3 (strict),
+    Tailwind CSS 3.4.15; 4 runtime dependencies (next, react, react-dom,
+    lucide-react); single primary localStorage key "expense-tracker:v1:expenses".
+  - Closed 6-category taxonomy in src/types/expense.ts:
+      EXPENSE_CATEGORIES = [
+        "Food", "Transportation", "Entertainment", "Shopping", "Bills", "Other"
+      ]
+  - ExpenseFormModal.tsx currently renders Category above Description and
+    initializes values.category = "Food".
+  - useModalAccessibility.ts attaches global window "keydown" listeners for
+    Escape and Tab focus trapping without nested-modal stack management.
+  - validation.ts permits expense dates in 2000..2100 (storage.ts: 1900..2100);
+    dates.ts exports isValidIsoCalendarDate and getTodayLocalISO.
+  - constants.ts seeds 15 demo records with id = "sample-<idx>-<timestamp>" and
+    createdAt === updatedAt.
+  - page.tsx disables "Clear all data" when expenses.length === 0.
+  - Documented historical bundle baseline (docs/dev/architecture.md, not
+    re-measured in planning): ~40.3 kB route size, ~127 kB First Load JS.
+  - Workspace pre-branching note: main currently contains pre-existing local
+    edits/untracked files (AGENTS.md, .agents/skills/orchestrate-subagents/,
+    development_plan.txt, development_plan_review.md) that MUST be preserved
+    per AGENTS.md Section 6 before branching for implementation.
+
+1.2 Unverified Assumptions & Known MVP Limitations
+  - Assumption: Personal users accumulate roughly 0 to 2,000 expenses locally
+    and repeat a meaningful fraction of merchants or spending terms. (LedgerFlow
+    collects zero usage telemetry by design.)
+  - Assumption: Moving Description above Category improves natural top-to-bottom
+    entry flow for most users without harming existing workflows.
+  - Known Limitation (Non-Latin / Unspaced CJK): Unicode \p{L}\p{N} whitespace
+    tokenization handles accented Latin, Arabic, Cyrillic, Greek, and
+    space-delimited languages at word level; unspaced CJK text (e.g., Japanese
+    or Chinese without spaces) operates at phrase level (Tier 1 exact memory +
+    full-string token) rather than segmented word level.
+  - Known Limitation (Typos): Without character n-grams in MVP, severe misspellings
+    of unseen words (e.g., "sturbucks") will abstain unless the user previously
+    entered that spelling. Lightweight English plural normalization handles common
+    morphological variants ("groceries" <-> "grocery", "bills" <-> "bill").
+  - Known Limitation (Multi-Purpose Merchants Without Context): Bare descriptions
+    like "Amazon" or "Target" with mixed historical categories intentionally
+    abstain in MVP because amount/temporal features are deferred until proven.
+
+
+================================================================================
+2. MATHEMATICAL & ALGORITHMIC SPECIFICATION (DETERMINISTIC 2-TIER ENGINE)
+================================================================================
+
+2.1 Training Input, Eligibility, & Recency Weighting
+  Function: trainCategorizer(expenses: readonly Expense[], options: TrainOptions)
+    where TrainOptions = { referenceDate: string; maxTrainingExpenses?: number }
+    (default maxTrainingExpenses = 2000; expenses array is NEVER mutated).
+
+  1. Eligibility Filter:
+     Exclude an expense e if:
+       - !EXPENSE_CATEGORIES.includes(e.category)
+       - e.description.trim().length === 0
+       - isUneditedSampleExpense(e) === true, where:
+           isUneditedSampleExpense(e) =
+             e.id.startsWith("sample-") && e.createdAt === e.updatedAt
+         (Unedited demo seed data never contaminates personal learning; if a
+         user explicitly edits a sample row, updateExpense sets a new updatedAt
+         so it graduates to real user history.)
+  2. Window Cap (Determinism at Large N):
+     If eligible.length > maxTrainingExpenses, sort a shallow copy by:
+       date DESC, updatedAt DESC, id ASC
+     and retain the first maxTrainingExpenses records.
+  3. Bounded Deterministic Recency Weight:
+     - Validate referenceDate and e.date via isValidIsoCalendarDate().
+       If either is invalid, set ageDays = 0 (never throw).
+     - Compute UTC whole-day difference:
+         rawAgeDays = (utcMidnightMs(referenceDate) - utcMidnightMs(e.date)) / 86_400_000
+     - Clamp negative ages (future-dated expenses up to year 2100):
+         ageDays = Math.max(0, rawAgeDays)
+     - Recency weight (180-day half-life, 0.35 floor for annual bills):
+         w(e) = Math.max(0.35, Math.pow(0.5, ageDays / 180))
+       Guaranteed finite and strictly bounded in [0.35, 1.0].
+
+2.2 Text Normalization, Phrase Key, & Tokenization (tokenizer.ts)
+  All token/count structures MUST use ES6 Map and Set exclusively (never plain
+  objects indexed by user tokens—eliminating "__proto__" / "constructor" risks).
+
+  Given raw description string:
+    1. Length cap: slice to first 500 characters before regex/normalization.
+    2. Normalize:
+         s = raw.slice(0, 500)
+                .normalize("NFKD")
+                .replace(/\p{M}+/gu, "")
+                .toLowerCase()
+                .replace(/([\p{L}\p{N}])['’]([\p{L}\p{N}])/gu, "$1$2")
+    3. Strip explicit trailing reference tags of the form `#\d+` (e.g., "#412").
+    4. Extract raw alphanumeric tokens by replacing non-[\p{L}\p{N}] with space
+       and splitting on whitespace.
+    5. Phrase Key (`phraseKey`, for Tier 1 Exact Memory):
+       - Drop trailing pure-digit tokens ONLY while at least one earlier token
+         contains a Unicode letter (\p{L}). This maps "Trader Joe's #412" ->
+         "trader joes" and "Starbucks 0492" -> "starbucks" while preserving
+         leading numeric brands ("7 eleven", "24 hour fitness").
+       - Join remaining tokens with a single space.
+       - Valid iff phraseKey.length >= 2 AND contains at least one \p{L}
+         (numeric/punctuation-only strings like "12345" yield phraseKey = "").
+    6. Word Tokens (`tokens`, for Tier 2 Naive Bayes):
+       - Discard tokens with length < 2, pure-digit tokens (/^\p{N}+$/u), and
+         a small English function-word stoplist:
+         {"the", "and", "for", "at", "to", "with", "from", "of", "in", "on",
+          "my", "an", "by", "or", "as", "is", "it", "be", "this", "that"}.
+       - Lightweight deterministic English plural normalization (ASCII a-z only):
+           * len >= 5 && endsWith("ies") -> replace trailing "ies" with "y"
+           * len >= 5 && endsWith("ches"|"shes"|"xes"|"zes") -> drop "es"
+           * len >= 4 && endsWith("s") && !endsWith("ss"|"us"|"is") -> drop "s"
+       - Curated Multi-Word Lexicon Phrases:
+           Check adjacent normalized pairs against the small compiled Set of
+           curated 2-word phrases from priors.ts (e.g., "trader_joes",
+           "whole_foods", "gas_station", "phone_bill", "coffee_shop") and emit
+           matched curated phrase tokens alongside unigrams. (No open-ended
+           user bigrams in MVP.)
+       - Deduplicate emitted tokens into a Set<string> per description (binary
+         presence prevents single-word repetition from inflating log-odds).
+
+2.3 Tier 1 — Exact Normalized Phrase Memory (Short-Circuit)
+  Training:
+    For each eligible expense e with non-empty phraseKey:
+      phraseWeights[phraseKey][e.category] += w(e)
+      phraseCounts[phraseKey][e.category]  += 1
+      phraseTotalCount[phraseKey]          += 1
+      Record latest trimmed display snippet (<= 32 chars, control chars stripped).
+
+  Inference (evaluated FIRST in predictCategory):
+    If phraseKey exists in phraseWeights:
+      Let W_p = sum_c phraseWeights[phraseKey][c]
+      Find top category c1 (weight w1) and runner-up c2 (weight w2).
+      Let dominance = W_p > 0 ? w1 / W_p : 0.
+
+      - Case A (Clear Personal Match): dominance >= 0.75 AND w1 > w2
+        -> Short-circuit and return c1 (source: "memory") immediately!
+           Do NOT also score via Tier 2 (eliminates double-counting).
+           Reason:
+             count === 1: `Matches past "${snippet}"`
+             count >= 2 : `Matches past "${snippet}" expenses`
+      - Case B (Conflicting Personal History): dominance < 0.75 AND
+        phraseTotalCount[phraseKey] >= 2
+        -> Conflict guard: if the description has no additional known tokens
+           beyond phraseKey, ABSTAIN immediately (return null) rather than
+           guessing on an ambiguous merchant like "Venmo" or "Target".
+           Otherwise, fall through to Tier 2 without any memory boost.
+
+2.4 Tier 2 — Unified Multinomial Naive Bayes With Dirichlet Pseudo-Counts
+  Cold-Start Lexicon (src/lib/categorization/priors.ts):
+    - Compile-checked `Record<ExpenseCategory, readonly PriorTerm[]>` where
+      each term has `{ token: string; weight: number }` with weight in [1.0, 2.5].
+    - All prior tokens pass through the exact same normalization as 2.2.
+    - Balanced baseline coverage across all 6 categories so every category has
+      non-zero baseline mass (totalPrior(c) > 0).
+
+  Unified Parameter Table (Single Coherent Probability Scale):
+    Let lambda_prior = 1.0 (tunable on dev split only).
+    Vocabulary V = V_prior U V_user (strictly ES6 Map/Set).
+    If |V_user| exceeds MAX_USER_VOCAB (4,000), prune ONLY user-only tokens
+    (never V_prior) by lowest total weighted frequency across categories,
+    recomputing totalUser(c) from retained tokens so totals remain exact.
+
+    For each category c in EXPENSE_CATEGORIES and each token t in V:
+      effectiveCount(t, c) = lambda_prior * priorWeight(t, c) + userWeight(t, c)
+      totalEffective(c)    = sum_{t in V} effectiveCount(t, c)
+    Global corpus mass:
+      totalGlobal = sum_{c in EXPENSE_CATEGORIES} totalEffective(c)
+    Background token probability for t in V:
+      P_bg(t) = (sum_{c} effectiveCount(t, c)) / totalGlobal
+
+  Dirichlet Background Smoothing (Zhai & Lafferty):
+    Let mu = 20.0 (single smoothing hyperparameter, tunable on dev split only).
+    For any KNOWN token t in V and category c:
+      P(t | c) = (effectiveCount(t, c) + mu * P_bg(t)) / (totalEffective(c) + mu)
+      ll(t, c) = Math.log(P(t | c))
+
+    Key Mathematical Guarantees:
+      1. OOV Handling: Any token t NOT in V is skipped (contributes 0 to all
+         categories). Unseen words never bias predictions toward small/empty
+         categories.
+      2. Class-Imbalance Safety: For any token t with count k > 0 in class c
+         and 0 in class c', P(t | c) > P(t | c') ALWAYS holds unconditionally,
+         even under 95/5 class skew (resolving Laplace denominator inversion).
+      3. Natural Prior Annealing: As user counts accumulate in effectiveCount,
+         personal habits naturally override cold-start pseudo-counts on the
+         exact same probability scale—no ad-hoc beta(N) score blending needed.
+
+  Sublinear Damped Class Prior:
+    Let C = EXPENSE_CATEGORIES.length (no hardcoded 6), gamma = 0.35, alpha_c = 2.0.
+    Let W_user(c) = sum_{eligible e with category c} w(e), W_total = sum_c W_user(c).
+      logPrior(c) = gamma * Math.log((W_user(c) + alpha_c) / (W_total + C * alpha_c))
+    (At N_user = 0, logPrior(c) is strictly uniform across all categories.)
+
+  Scoring, Abstention, & Tie-Breaking:
+    Given input tokens T(x):
+      1. Compute T_known(x) = { t in T(x) | t in V }.
+      2. Evidence Guard: If |T_known(x)| === 0 -> ABSTAIN (return null).
+      3. For each c in EXPENSE_CATEGORIES:
+           S(c | x) = logPrior(c) + sum_{t in T_known(x)} ll(t, c)
+      4. Sort categories by S(c | x) descending (deterministic order on exact
+         float ties via EXPENSE_CATEGORIES index). Let c1 be top-1, c2 top-2.
+      5. Margin = S(c1 | x) - S(c2 | x) (log-odds margin in nats).
+      6. Abstention Gate:
+           If !Number.isFinite(margin) || margin < MIN_LOG_ODDS_MARGIN
+             -> ABSTAIN (return null).
+           (Initial default MIN_LOG_ODDS_MARGIN = 0.70 nats, corresponding to
+           >= 2.0x posterior odds over runner-up; tuned on dev split ONLY and
+           locked before running held-out evaluation.)
+         Exact ties have margin === 0 < 0.70 and always abstain.
+      7. Source & Explanation:
+           - source = "prior" if no token in T_known(x) appeared in V_user;
+             "learned" if all supporting tokens came from V_user; else "hybrid".
+           - Rank tokens t in T_known(x) by advantage adv(t) = ll(t, c1) - ll(t, c2).
+           - Pick top 1..2 tokens with adv(t) > 0, format cleanly (strip control
+             chars, replace "_" with space, cap <= 24 chars):
+               e.g., `Based on "internet", "bill"`.
+           - Do NOT expose raw numeric "%" confidence scores in the UI.
+
+
+================================================================================
+3. MODEL LIFECYCLE, INVALIDATION, & EXACT UNLEARNING MATRIX
+================================================================================
+
+Because the classifier has ZERO persisted model weights and ZERO persisted
+feedback logs, Expense[] is the single source of truth.
+
+  Application Event          | Model / Storage Behavior
+  ---------------------------+--------------------------------------------------
+  Initial page mount / SSR   | No model built (lazy). SSR skips localStorage via
+                             | typeof window === "undefined".
+  Modal opens (isFormOpen)   | If enabled, compute referenceDate = getTodayLocalISO()
+                             | and build/memoize CategorizerModel from current
+                             | eligible Expense[] (reused while open).
+  Create expense (saved)     | useExpenses updates Expense[] reference -> memo
+                             | invalidates; next modal open rebuilds with new row.
+  Create expense (failed)    | Expense[] unchanged -> model unchanged.
+  Edit expense (saved)       | Expense[] updates in place -> next rebuild reflects
+                             | new description/category immediately; edited
+                             | sample-* row now has updatedAt !== createdAt and
+                             | becomes eligible for learning.
+  Delete single expense      | Deleted row vanishes from Expense[] -> EXACT
+                             | instant unlearning on next rebuild; zero traces.
+  Clear all data             | Expense[] becomes [] -> model resets to pure
+                             | cold-start prior; zero ML feedback key to orphan.
+  Load sample data           | Expense[] becomes 15 unedited sample-* rows ->
+                             | all excluded from user counts -> pure cold-start.
+  Cross-tab storage event    | useExpenses syncs Expense[] -> memo invalidates
+                             | automatically; optional enabled toggle also listens
+                             | for its 1-key StorageEvent (including key===null).
+  Disable toggle turned Off  | Skips model build & inference immediately; zero
+                             | suggestions shown; existing expenses untouched.
+
+Persistence Footprint:
+  - Expense storage ("expense-tracker:v1:expenses"): 100% UNCHANGED.
+  - ML feedback storage: NONE (eliminated in MVP).
+  - Optional preference key: "expense-tracker:v1:smart-categorization-enabled"
+    storing literal "true" or "false" (< 10 bytes, best-effort try/catch;
+    QuotaExceededError or disabled localStorage NEVER blocks Expense CRUD or
+    surfaces fatal errors).
+
+
+================================================================================
+4. USER EXPERIENCE (UX), USER CONTROL, & ACCESSIBILITY
+================================================================================
+
+4.1 Core UX Guarantees (Suggest-Only, Zero Auto-Mutation, Zero Layout Shift)
+  1. Natural Form Field Order in ExpenseFormModal.tsx:
+     Reorder fields from:
+       [Amount & Date] -> [Category] -> [Description]
+     to:
+       [Amount & Date] -> [Description] -> [Category]
+     (All field IDs, labels, validation rules, error messages, and submit
+     contracts remain 100% preserved.)
+  2. Strict Suggest-Only Interaction:
+     - NEVER auto-change values.category while typing in Add OR Edit mode.
+     - Eliminates silent confirmation bias, mid-typing category flicker
+       ("Coffee" -> "Coffee table"), and the default-"Food" Undo no-op bug.
+     - Debounce live predict({ description }) by 150 ms when trimmed length >= 2.
+     - If the suggested category already equals the currently selected category
+       AND the user has already clicked a category button manually, suppress the
+       chip to avoid noise.
+     - Once the user explicitly clicks a Category button (or opens Edit mode),
+       mark userHasSelectedCategory = true; only show a passive suggestion chip
+       if the description strongly suggests a DIFFERENT category.
+     - Clicking "Apply" sets values.category to suggestion.category and marks
+       userHasSelectedCategory = true; clicking Dismiss hides the chip until
+       the suggested category changes or the description is materially edited.
+  3. Zero Layout Shift (No Moving Click Targets):
+     - Render CategorySuggestionChip inside a reserved fixed-height row directly
+       below the Category button grid (or inline on the Category header row with
+       fixed min-height), NEVER dynamically inserting a multi-line banner above
+       the Category buttons while the user moves to click them.
+     - Chip layout (single compact line, qualitative only—no "%" numbers):
+         [Sparkles] Suggested: Bills — Based on "internet", "bill"  [Apply] [x]
+  4. Uncluttered Control Without Nested Modals:
+     - Do NOT add CategorizerSettingsModal (avoids the verified nested-modal
+       Escape/Tab collision in src/hooks/useModalAccessibility.ts).
+     - Provide a single compact, accessible toggle button in the footer bar
+       ("Smart suggestions: On/Off") alongside "Load sample data" and "Clear
+       all data". Turning it off immediately disables suggestions across the app.
+  5. Accessibility:
+     - Native <button type="button"> elements with clear aria-labels and visible
+       focus rings (reusing CATEGORY_STYLES and Lucide icons).
+     - Polite sr-only aria-live="polite" region announcing only when the
+       suggested category transitions to a new non-null category (never per
+       keystroke).
+     - Zero changes required to useModalAccessibility.ts.
+
+
+================================================================================
+5. LEAKAGE-FREE OFFLINE EVALUATION & ABLATION STRATEGY
+================================================================================
+
+5.1 Strict Separation of Production Code and Evaluation Harness
+  - ALL offline evaluation runners and labeled fixtures live strictly under
+    tests/ (NEVER under src/lib/categorization/), guaranteeing zero test/eval
+    code can leak into the Next.js production bundle.
+
+5.2 Disjoint Datasets & Leakage Prevention Protocol
+  Create TWO strictly disjoint labeled datasets under tests/fixtures/:
+    1. tests/fixtures/categorization-dev.ts (~120–150 expenses):
+       Used during development to author/refine priors.ts and tune the three
+       scalar hyperparameters (lambda_prior, mu, MIN_LOG_ODDS_MARGIN).
+    2. tests/fixtures/categorization-holdout.ts (~180–220 expenses, FROZEN):
+       Must contain ZERO overlapping custom merchant names or exact descriptions
+       from categorization-dev.ts and MUST NOT be inspected to cherry-pick
+       keywords into priors.ts. Covers:
+         - Common everyday merchants across all 6 categories
+         - Out-of-lexicon personal/local merchants (to test true learning)
+         - Ambiguous/conflicting merchants ("Venmo", "Target") & gibberish
+           (to test abstention safety)
+         - Extreme class imbalance slice (e.g., ~85% Food, rare Bills/Other)
+         - Mid-stream habit drift (user reclassifying a recurring merchant)
+
+5.3 Evaluation Protocol & Mandatory Simpler-Baseline Ablations
+  - Protocol: Prequential (chronological test-then-train). For t = 1..M,
+    predict expense[t] using model trained strictly on expenses[0..t-1] with
+    referenceDate = expense[t].date, record prediction/abstention, then advance.
+  - Mandatory Ablations (reported on both dev and frozen holdout):
+      * Baseline A: Tier 2 Cold-Start Prior Only (N_user = 0 fixed)
+      * Baseline B: Cold-Start Prior + Tier 1 Exact Phrase Memory Only (no NB learning)
+      * Candidate : Full MVP (Tier 1 Exact Phrase Memory + Tier 2 Unified NB)
+    The Full MVP MUST demonstrably outperform Baseline A on personal merchants
+    and beat or match Baseline B on unseen/partial-overlap descriptions before
+    shipping.
+  - Metrics Computed:
+      * Accuracy on predicted items (precision/selective accuracy) & Coverage
+      * Overall Top-1 Accuracy & Macro-F1 (across all 6 categories)
+      * Abstention accuracy on gibberish/numeric/conflicting inputs
+      * 1-shot personal merchant recall & post-drift adaptation check
+      * Brier score / negative log-loss (replaces noisy 5-bin ECE on small N)
+
+
+================================================================================
+6. ARCHITECTURE, MODULE LAYOUT, & INTEGRATION SEAMS
+================================================================================
+
+6.1 Untouched Existing Modules (Zero Breaking Changes)
+  - src/types/expense.ts             (UNCHANGED)
+  - src/lib/storage.ts               (UNCHANGED)
+  - src/lib/validation.ts            (UNCHANGED)
+  - src/lib/analytics/*              (UNCHANGED)
+  - src/lib/export/*                 (UNCHANGED)
+  - src/hooks/useExpenses.ts         (UNCHANGED)
+  - src/hooks/useModalAccessibility.ts (UNCHANGED)
+  - src/components/Header.tsx        (UNCHANGED)
+  - Export formats (CSV, JSON v1.0, PDF 1.4): UNCHANGED, zero ML metadata leaked.
+
+6.2 Lean MVP File Footprint (7 New Production Files, 3 New Test Files)
+  NEW PRODUCTION FILES:
+    src/types/categorization.ts
+      - CategorizationInput, CategorySuggestion, SuggestionSource,
+        CategorizerModel, TrainCategorizerOptions.
+    src/lib/categorization/
+      ├── tokenizer.ts    # Normalization, phraseKey, word tokens, plural norm
+      ├── priors.ts       # Compile-checked Record<ExpenseCategory, PriorTerm[]>
+      ├── model.ts        # trainCategorizer(), predictCategory(), Tier 1 + Tier 2
+      └── index.ts        # Production-only barrel exports (no eval/benchmark code)
+    src/hooks/useCategorizer.ts
+      - Consumes (expenses, isActive) lazily; reads/writes single optional
+        boolean preference key with SSR & cross-tab guards; exposes
+        { enabled, setEnabled, predict }.
+    src/components/CategorySuggestionChip.tsx
+      - Non-shifting inline suggestion chip, Apply/Dismiss buttons, aria-live.
+
+  NEW TEST & BENCHMARK FILES (Outside src/):
+    tests/fixtures/categorization-dev.ts
+    tests/fixtures/categorization-holdout.ts
+    tests/categorization.test.ts       # Unit, security, unlearning, ablations,
+                                       # prequential eval & preference storage
+
+  MINIMALLY MODIFIED EXISTING FILES:
+    src/components/ExpenseFormModal.tsx
+      - Reorder Description above Category.
+      - Accept optional props: `suggestCategory?: (desc: string) => CategorySuggestion | null`,
+        `categorizationEnabled?: boolean` (100% backward-compatible when omitted).
+      - Manage 150 ms debounced suggestion state, manual-selection tracking, and
+        render CategorySuggestionChip in a fixed non-shifting slot.
+    src/app/page.tsx
+      - Wire `useCategorizer(expenses, isFormOpen)` (lazy!).
+      - Pass optional props to ExpenseFormModal.
+      - Add single compact "Smart suggestions: On/Off" toggle button in footer.
+    package.json
+      - Add `test:categorization` script and include it in `npm test`.
+      - Optional non-gating `bench:categorization` script for latency profiling.
+    tests/integration.test.ts
+      - Verify categorizer never mutates Expense[] and preserves Analytics +
+        Export parity and unedited sample-* isolation.
+
+
+================================================================================
+7. PHASED IMPLEMENTATION PLAN
+================================================================================
+
+  PHASE 0 — Governance & Safe Branching (Pre-Coding Gate)
+    - Inspect git status; safely preserve pre-existing uncommitted local files
+      per AGENTS.md Section 6 (never discard user work).
+    - Create dedicated branch `feature/ml-expense-categorization` from verified
+      `main` (767eda8).
+    - Re-confirm baseline: `npm test`, `npm run typecheck`, `npm run lint`.
+
+  PHASE 1 — Types, Tokenizer, & Cold-Start Priors
+    - Implement src/types/categorization.ts, tokenizer.ts, priors.ts.
+    - Unit tests: Unicode/diacritics, apostrophe contraction ("Trader Joe's"),
+      numeric brands ("7-Eleven") vs. store IDs ("#412"), plural normalization,
+      stoplist, prototype-pollution keys ("__proto__", "constructor", "toString"),
+      ReDoS 500-char cap, and compile-checked 6-category prior coverage.
+
+  PHASE 2 — 2-Tier Classifier, Disjoint Evaluation Harness, & Ablations
+    - Implement model.ts and index.ts.
+    - Author tests/fixtures/categorization-dev.ts, tune (lambda_prior, mu,
+      MIN_LOG_ODDS_MARGIN), then lock parameters and evaluate on frozen
+      tests/fixtures/categorization-holdout.ts with Baseline A / Baseline B
+      ablations.
+    - Verify mathematical invariants: OOV skipping, 95/5 class-imbalance safety,
+      future-date clamping (year 2100), exact unlearning on delete/edit/clear/
+      sample-reload, edited sample-* graduation, and conflicting-merchant
+      abstention.
+
+  PHASE 3 — Lazy React Hook & Non-Shifting Suggest-Only UI
+    - Implement useCategorizer.ts and CategorySuggestionChip.tsx.
+    - Update ExpenseFormModal.tsx (field order + suggest-only chip) and
+      page.tsx (lazy wiring + footer toggle).
+    - Verify zero auto-mutation, zero layout shift, keyboard accessibility,
+      polite aria-live announcements, SSR safety, and QuotaExceededError safety.
+
+  PHASE 4 — Integration, Quality Gates, Runtime QA, & Docs
+    - Add cross-module integration tests in tests/integration.test.ts and wire
+      `test:categorization` into package.json `npm test`.
+    - Run `npm test`, `npm run typecheck`, `npm run lint`, and `npm run build`
+      (measure actual First Load JS delta).
+    - Perform runtime browser QA (cold start, 1-shot personal merchant recall,
+      edit/delete unlearning, Clear All, Load Sample Data, footer On/Off toggle,
+      Escape/Tab modal accessibility, cross-tab sync).
+    - Update affected documentation: README.md, docs/dev/architecture.md,
+      docs/dev/data-model-and-storage.md, docs/user/managing-expenses.md (new
+      field order & note screenshot update), plus concise smart categorization
+      docs matching verified behavior.
+
+
+================================================================================
+8. ACCEPTANCE CRITERIA VS. EXPERIMENTAL PERFORMANCE TARGETS
+================================================================================
+
+8.1 Measurable Acceptance Criteria (Definition of Done — Hard Gates)
+  Correctness & Mathematical Guarantees:
+    [AC-1] Deterministic pure training/inference with explicit referenceDate;
+           future dates up to year 2100 never produce weights > 1.0 or NaN.
+    [AC-2] OOV tokens are skipped; under 95/5 class imbalance, a single-occurrence
+           token unique to the majority class still scores higher for that class
+           than for an empty/minority class.
+    [AC-3] Exact unlearning: deleting an expense, clearing all expenses, or
+           loading sample data immediately removes all influence of removed
+           records on the next prediction; zero ML feedback key exists.
+    [AC-4] Unedited sample-* records are excluded from personal training;
+           user-edited sample-* records (updatedAt !== createdAt) are included.
+    [AC-5] Abstention safety: empty/<2 char, numeric/punctuation-only, unseen
+           gibberish, exact ties, and conflicting bare merchants (dominance
+           < 0.75) return null.
+    [AC-6] Evaluation rigor: dev and frozen holdout fixtures are disjoint; Full
+           MVP beats Prior-only Baseline A on personal merchants in prequential
+           evaluation, and achieves 1-shot recall on unanimous repeated custom
+           merchants.
+
+  UX, Control, & Accessibility:
+    [AC-7] Suggest-only: typing or editing Description NEVER auto-mutates
+           values.category in Add or Edit mode; no raw "%" confidence numbers
+           are displayed; every shown suggestion includes a plain-language reason.
+    [AC-8] Zero vertical layout shift of Category buttons when suggestions
+           appear/disappear; zero nested modals (useModalAccessibility unchanged
+           and unconflicted).
+    [AC-9] Footer toggle cleanly disables/enables suggestions; keyboard Tab,
+           Enter, Escape, and deduplicated polite aria-live announcements work.
+
+  Security, Privacy, & Regression Safety:
+    [AC-10] Zero network requests, zero new runtime npm dependencies, prototype-
+            pollution safe (ES6 Map/Set), 500-char normalization cap, and
+            non-blocking best-effort preference storage.
+    [AC-11] All 81 existing tests plus all new categorization and integration
+            tests pass; `npm run typecheck`, `npm run lint`, and `npm run build`
+            pass with 0 errors; zero changes to Expense, Analytics, Export, or
+            useExpenses public contracts; docs updated (including
+            docs/user/managing-expenses.md).
+
+8.2 Experimental Quality & Performance Targets (Measured & Reported — Not Flaky CI Gates)
+  These targets guide tuning and are logged by `bench:categorization` / build
+  output rather than hard-failing CI on hardware variance or speculative numbers:
+    - Holdout Selective Precision (when non-null): target >= 85% (with >= 65%
+      coverage on mature stream)
+    - Holdout Mature Macro-F1 (second half of stream): target >= 0.78
+    - Holdout Learning Gain vs. Prior-only Baseline A: target >= +10 pp on
+      personal/out-of-lexicon merchants
+    - Runtime latency (logged in bench:categorization): target p95 predict < 2 ms,
+      rebuild(1,000 expenses) < 15 ms (CI unit test uses only a generous sanity
+      guard, e.g. < 200 ms, to prevent flakiness)
+    - Production bundle delta (`next build`): target First Load JS delta < 8 kB
+      gzipped (measured and reported in final verification)
+
+
+================================================================================
+9. EXPLICITLY DEFERRED FEATURES (POST-MVP ROADMAP)
+================================================================================
+
+  Deferred Feature                      | Re-Introduction Trigger (Evidence Gate)
+  --------------------------------------+---------------------------------------
+  Auto-select + Undo + Safety throttle  | Only after suggest-only MVP proves
+                                        | reliable, paired with an opt-in setting
+                                        | and an unselected initial category ("")
+                                        | so "Food" Undo is never a no-op.
+  Persistent ml-feedback ring buffer,   | Only if user-facing accuracy analytics
+  6x6 confusion matrix, & FNV-1a        | is explicitly requested, with strict
+  demotion penalties                    | expenseId delete/sample-reload cascades
+                                        | and zero irrevocable aggregates.
+  Character 3-grams, USD amount         | Only if controlled ablation on a frozen
+  buckets, & temporal features          | held-out benchmark shows >= +2 pp
+  (weekend / month-boundary)            | Macro-F1 gain without false-positive
+                                        | regressions (e.g., "office"/"coffee").
+  CategorizerSettingsModal & Local      | Only after useModalAccessibility adds
+  Model Health Card                     | modal-stack management (or mounted
+                                        | top-level only) and >= 3 real settings.
+  Raw numeric "%" confidence display    | Only after empirical calibration curves
+                                        | on diverse held-out data verify true
+                                        | probability calibration across N.
+  CJK word segmentation / WASM neural   | Only if multilingual CJK support or
+  embeddings                            | bulk bank-statement import becomes a
+                                        | prioritized product requirement.
+
+
+================================================================================
+10. REVIEW FINDING REMEDIATION TRACEABILITY TABLE
+================================================================================
+
+  ID   | Severity | Blocker | Resolution in Revised Plan            | Verification Strategy
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-01 | Critical | Yes     | Sec 2.1-2.4: Cascaded Tier 1 Exact    | Unit tests for OOV skipping, 95/5
+       |          |         | Memory (no double-counting) + Tier 2  | imbalance invariance, year-2100 date
+       |          |         | Unified NB with Dirichlet pseudo-     | clamp, deterministic referenceDate,
+       |          |         | counts, Zhai-Lafferty background      | and conflict-guard abstention.
+       |          |         | smoothing, OOV skipping, explicit     |
+       |          |         | referenceDate & clamped ageDays >= 0. |
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-02 | Critical | Yes     | Sec 5.1-5.3: Strictly disjoint dev &  | Automated disjointness assertion
+       |          |         | frozen holdout fixtures under tests/; | between dev & holdout fixtures;
+       |          |         | mandatory Prior-only & Memory-only    | prequential ablation tests & Brier/
+       |          |         | ablations; Brier/log-loss metrics.    | log-loss reporting in categorization.test.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-03 | Critical | Yes     | Sec 0, 3, 6.2: Eliminated ml-feedback | Unlearning unit & integration tests:
+       |          |         | storage, 6x6 matrix, and FNV-1a       | add -> verify prediction -> delete /
+       |          |         | demotions completely; model derives   | clear / load-sample -> verify zero
+       |          |         | 100% from current Expense[].          | residual influence; verify 0 feedback keys.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-04 | High     | Yes     | Sec 2.4, 4.1: Replaced 12+ magic      | Unit tests verify abstention below
+       |          |         | constants & T=1.8 with 3 dev-tuned    | margin threshold; UI/component check
+       |          |         | scalars (lambda_prior, mu, margin)    | verifies no "%" string rendered in
+       |          |         | and removed raw "%" badges from UI.   | CategorySuggestionChip.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-05 | High     | Yes     | Sec 4.1: Suggest-only 1-click Apply   | Runtime QA & component logic checks:
+       |          |         | (zero auto-select, zero "Food" Undo   | typing never mutates category; fixed
+       |          |         | paradox, zero mid-typing flicker);    | slot prevents Category grid shift.
+       |          |         | non-shifting reserved slot for chip.  |
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-06 | High     | Yes     | Sec 0, 3, 9: Removed deadlocking      | Verified by omission & architecture
+       |          |         | safety throttle, excluded-dismissal   | audit; conflict guard tested on mixed
+       |          |         | metric, and FNV-1a merchant demotions.| "Amazon"/"Venmo" history (abstains).
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-07 | High     | Yes     | Sec 4.1, 6.1: Removed nested          | Runtime keyboard QA: Escape closes
+       |          |         | CategorizerSettingsModal; replaced    | ExpenseFormModal cleanly; Tab trap
+       |          |         | with footer On/Off toggle;            | intact; useModalAccessibility.ts
+       |          |         | useModalAccessibility untouched.      | diff confirmed empty.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-08 | High     | Yes     | Sec 0, 6.2, 9: Cut footprint from 13+ | File count & diff audit: 7 lean prod
+       |          |         | files / 2 storage keys / 5 feature    | files, 1 tiny boolean pref key, zero
+       |          |         | groups / dashboard modal to lean MVP. | deferred features implemented.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-09 | Medium   | No      | Sec 1.2, 2.2, 9: Deferred char 3-gram | Unit tests for "office" vs "coffee"
+       |          |         | / amount / temporal features; defined | non-collision, "Trader Joe's #412",
+       |          |         | apostrophe, numeric-brand, and plural | "7-Eleven", plurals, and documented
+       |          |         | rules; documented CJK limitation.     | CJK phrase-level behavior.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-10 | Medium   | No      | Sec 2.4, 3, 5.1, 6.2, 8.2: Lazy build | Unit test for lazy skipping when
+       |          |         | on isFormOpen; eval kept in tests/;   | inactive & vocab cap invariance;
+       |          |         | exact user-only vocab pruning; non-   | `next build` bundle check + separate
+       |          |         | flaky CI gates + bench script.        | `bench:categorization` timings.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-11 | Medium   | No      | Sec 2.1, 3: Edited sample-* rows      | Unit tests for unedited vs. edited
+       |          |         | graduate via createdAt !== updatedAt; | sample-* eligibility, disabled Clear
+       |          |         | single boolean pref avoids multi-key  | All with empty expenses, and single-
+       |          |         | feedback desync & Clear-All trap.     | key cross-tab StorageEvent sync.
+  -----+----------+---------+---------------------------------------+----------------------------------------
+  F-12 | Low      | No      | Sec 1.1, 7 (Phase 0 & Phase 4): Added | Phase 0 git status check preserving
+       |          |         | docs/user/managing-expenses.md to     | local changes; Phase 4 doc diff audit
+       |          |         | docs list; explicit dirty-tree safety | verifying managing-expenses.md update.
+       |          |         | before branching per AGENTS.md Sec 6. |
+
+================================================================================
+END OF REVISED PLAN
+================================================================================
