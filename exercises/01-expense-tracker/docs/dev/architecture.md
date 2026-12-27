@@ -131,7 +131,7 @@ exercises/01-expense-tracker/
 │   ├── core.test.ts                       # Unit tests for dates, validation, format, and constants (13 tests)
 │   ├── storage-reliability.test.ts        # Unit tests for storage integrity & validation helpers (13 tests)
 │   ├── export.test.ts                     # Unit tests for modular export system (24 tests)
-│   ├── categorization.test.ts             # Smart categorization unit, security, unlearning & ablation tests (18 tests)
+│   ├── categorization.test.ts             # Smart categorization unit, security, unlearning & ablation tests (20 tests)
 │   ├── bench-categorization.ts            # Non-gating prequential ablation & latency benchmark script
 │   ├── fixtures/                          # Strictly disjoint dev & frozen holdout evaluation corpora
 │   └── integration.test.ts                # Cross-module analytics, export & categorization integration tests (9 tests)
@@ -210,7 +210,7 @@ exercises/01-expense-tracker/
 ## Architectural Decisions & Trade-Offs
 
 1. **Client-Only Persistence**: Using `localStorage` avoids server setup and keeps financial data completely private on the user's device, at the cost of no multi-device sync, authentication, or server-side backup.
-2. **Zero-Dependency Charts, PDF, Categorization & Testing**: Custom SVG charts (`SpendingCharts.tsx`, `SpendingTrendChart.tsx`, `CategoryDistributionPanel.tsx`), a raw PDF 1.4 writer (`src/lib/export/pdf.ts`), a pure TypeScript 2-tier categorization engine (`src/lib/categorization/`), and Node's native `node:test` runner keep production dependencies minimal (`45.9 kB` route size, `133 kB` First Load JS for `/` — `+6.0 kB` over the `127 kB` pre-categorization baseline). The trade-off for raw PDF generation is that output uses built-in Type1 Helvetica (`/WinAnsiEncoding`, printable ASCII after NFKD transliteration with `[Non-Latin text]` fallback) and uncompressed content streams.
+2. **Zero-Dependency Charts, PDF, Categorization & Testing**: Custom SVG charts (`SpendingCharts.tsx`, `SpendingTrendChart.tsx`, `CategoryDistributionPanel.tsx`), a raw PDF 1.4 writer (`src/lib/export/pdf.ts`), a pure TypeScript 2-tier categorization engine (`src/lib/categorization/`), and Node's native `node:test` runner keep production dependencies minimal (`46.4 kB` route size, `133 kB` First Load JS for `/` — `+6.0 kB` over the `127 kB` pre-categorization baseline). The trade-off for raw PDF generation is that output uses built-in Type1 Helvetica (`/WinAnsiEncoding`, printable ASCII after NFKD transliteration with `[Non-Latin text]` fallback) and uncompressed content streams.
 3. **Pure, Decoupled Domain Engines**: Both `src/lib/analytics/` and `src/lib/export/` are pure TypeScript modules with no React or DOM dependencies (except `triggerBrowserDownload`, which guards browser globals). Both use integer cent arithmetic to avoid IEEE-754 floating-point drift, enabling deterministic unit testing and verified cross-module parity in [`tests/integration.test.ts`](../../tests/integration.test.ts).
 4. **Overview vs. Dedicated Analytics Separation**: The default **Dashboard** tab preserves fast at-a-glance overview metrics and immediate access to the Transactions table, while the **Analytics** tab provides deep multi-period, multi-category, and granularity controls without cluttering daily expense entry.
 

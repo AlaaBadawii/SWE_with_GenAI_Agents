@@ -45,13 +45,23 @@ LedgerFlow's Smart Expense Categorization (`04-ml-expense-categorization`) is a 
 
 ## Verified Disjoint Evaluation & Latency (`npm run bench:categorization`)
 
-Evaluated chronologically (prequential test-then-train) across strictly disjoint `tests/fixtures/categorization-dev.ts` (`132` items) and frozen `tests/fixtures/categorization-holdout.ts` (`192` items, `186` non-abstain + conflicting bare merchant probes):
+Evaluated chronologically (prequential test-then-train) across strictly disjoint `tests/fixtures/categorization-dev.ts` (`132` items) and frozen `tests/fixtures/categorization-holdout.ts` (`192` items, `186` non-abstain + conflicting bare merchant probes). Full-population Brier score (`fullBrier`, range `[0, 2]`) and negative log-loss (`fullLogLoss`) are evaluated over all `186` identical holdout items across every mode (using Tier 2 softmax probabilities when present, smoothed Tier 1 phrase-memory probabilities on Tier 1 hits, and uniform `1/6` on zero-evidence abstentions); Tier-2-only subset counts (`tier2N`) are also reported separately for transparency.
 
-| Split | Mode | Coverage (Mature) | Selective Precision (Mature) | Mature Macro-F1 | Personal Acc | Partial-Overlap Acc | Tier-2 Brier | Tier-2 Log-Loss |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Frozen Holdout | Prior Only (Baseline A) | 41.4% (33.3%) | 98.7% (96.9%) | 0.482 | 19.3% | 3.5% | 0.0573 | 0.1962 |
-| Frozen Holdout | Prior + Memory (Baseline B) | 63.4% (62.5%) | 99.2% (98.3%) | 0.755 | 49.6% | 3.5% | 0.0594 | 0.1864 |
-| Frozen Holdout | **Full MVP (Tier 1 + Tier 2)** | **90.3% (95.8%)** | **99.4% (100.0%)** | **0.977** | **87.4%** | **93.0%** | **0.0566** | **0.1669** |
+| Split | Mode | Coverage (Mature) | Selective Precision (Mature) | Mature Macro-F1 | Personal Acc | Partial-Overlap Acc | Full-Pop Brier (`N=186`) | Full-Pop Log-Loss (`N=186`) | Tier-2 Only (`tier2N`: Brier / Log-Loss) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Frozen Holdout | Prior Only (Baseline A) | 41.4% (33.3%) | 98.7% (96.9%) | 0.482 | 19.3% | 3.5% | 0.5079 | 1.1226 | `78`: 0.0573 / 0.1962 |
+| Frozen Holdout | Prior + Memory (Baseline B) | 63.4% (62.5%) | 99.2% (98.3%) | 0.755 | 49.6% | 3.5% | 0.4370 | 0.9637 | `60`: 0.0594 / 0.1864 |
+| Frozen Holdout | **Full MVP (Tier 1 + Tier 2)** | **90.3% (95.8%)** | **99.4% (100.0%)** | **0.977** | **87.4%** | **93.0%** | **0.2064** | **0.4769** | `115`: 0.0566 / 0.1669 |
 
-- **Latency (`1,000` expenses)**: `predictCategory` p50 `0.015 ms` / p95 `0.047 ms`; `trainCategorizer(1,000)` p50 `18.090 ms` / p95 `63.262 ms` (lazy on modal open only).
-- **Known Limitations**: Unspaced CJK operates at phrase level (note NFKD strips Japanese combining voicing marks consistently across train and predict); unseen typos abstain until entered once; bare conflicting merchants intentionally abstain.
+> **Benchmark Caveat**: The frozen holdout corpus is a clean, single-author synthetic benchmark (and several realistic custom business names naturally include generic domain words such as `"Bakery"` or `"Transit"`). Reported metrics verify clear learning gains over simpler baselines rather than live production accuracy guarantees.
+
+- **Latency (`1,000` expenses)**: `predictCategory` p50 `0.004 ms` / p95 `0.016 ms`; `trainCategorizer(1,000)` p50 `8.915 ms` / p95 `14.396 ms` (lazy on modal open only).
+
+---
+
+## Known & Deferred MVP Limitations
+
+- **Unspaced CJK & Kana Voicing Marks (`IR-07`, deferred)**: Unspaced CJK operates at phrase level rather than segmented word level. Per `FR-02`, `.normalize("NFKD")` followed by `\p{M}+` stripping removes Japanese Katakana/Hiragana voicing marks (`U+3099`/`U+309A`), which matches consistently across train and predict for the same phrase but can collapse distinct kana words differing only by dakuten/handakuten (e.g., `"バス"` vs. `"パス"`). Deferred until CJK language support is prioritized.
+- **Typed `Expense` ID Contract (`IR-07`, deferred)**: `isUneditedSampleExpense` assumes validated string `expense.id` values as guaranteed by TypeScript and `src/lib/storage.ts` normalization (no defensive runtime guard for untyped JS callers).
+- **Overnight Midnight Rollover Double-Rebuild (`IR-06`, deferred)**: If a browser tab remains open past midnight, opening `ExpenseFormModal` for the first time on the new day builds once with yesterday's `referenceDate` and immediately rebuilds once in `useEffect` with today's date (`~9 ms` once per overnight session; zero correctness impact).
+- **Typos & Conflicting Bare Merchants**: Unseen misspellings abstain until entered once (character n-grams deferred); bare conflicting merchants (`"Venmo"`, `"Target"`) intentionally abstain without clarifying words.

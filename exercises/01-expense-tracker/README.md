@@ -35,11 +35,11 @@ Visit [http://localhost:3000](http://localhost:3000).
 | `npm run start` | Serve production build (`next start`) |
 | `npm run lint` | Run ESLint (`next lint`) |
 | `npm run typecheck` | Run strict TypeScript check (`tsc --noEmit`) |
-| `npm test` | Run all automated test suites (core, export, analytics, categorization, and integration — 101 tests) |
+| `npm test` | Run all automated test suites (core, export, analytics, categorization, and integration — 103 tests) |
 | `npm run test:core` | Run core utility, validation, and storage reliability tests (`tests/core.test.ts`, `tests/storage-reliability.test.ts` — 26 tests) |
 | `npm run test:export` | Run modular export unit tests (`tests/export.test.ts` — 24 tests) |
 | `npm run test:analytics` | Run analytics engine unit tests (`src/lib/analytics/__tests__/analytics.test.ts` — 24 tests) |
-| `npm run test:categorization` | Run smart categorization unit, security, unlearning, disjointness, and ablation tests (`tests/categorization.test.ts` — 18 tests) |
+| `npm run test:categorization` | Run smart categorization unit, security, unlearning, disjointness, and ablation tests (`tests/categorization.test.ts` — 20 tests) |
 | `npm run test:integration` | Run cross-module analytics, export, and categorization integration tests (`tests/integration.test.ts` — 9 tests) |
 | `npm run bench:categorization` | Run non-gating prequential dev/holdout ablation and latency benchmark (`tests/bench-categorization.ts`) |
 

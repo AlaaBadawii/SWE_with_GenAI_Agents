@@ -86,17 +86,22 @@ Tracked via `npm run bench:categorization` and `npm run build` output—never fl
 
 ---
 
-## 6. Recorded Verification Evidence (2026-12-27)
+## 6. Recorded Verification Evidence (Updated Post-Review Remediation, 2026-12-27)
 
-- **Automated Test Suites (`npm test`)**: **101 / 101 passing** (`26` core, `24` export, `24` analytics, `18` categorization, `9` integration) vs. `81 / 81` baseline (`+20` tests, `0` regressions).
+- **Automated Test Suites (`npm test`)**: **103 / 103 passing** (`26` core, `24` export, `24` analytics, `20` categorization, `9` integration) vs. `81 / 81` baseline (`+22` tests, `0` regressions). Includes genuine `VN-1` skew trigger test (`IR-01`), equivalent full-population Brier/log-loss assertions (`IR-02`), lazy-build spy test (`IR-03`), and suggest-only/stale-debounce visibility tests (`IR-03`, `IR-04`).
 - **Static Checks**: `npm run typecheck` (`tsc --noEmit`) — 0 errors; `npm run lint` (`next lint`) — 0 warnings/errors.
 - **Production Build (`npm run build`)**:
   - Baseline (`767eda8`): `/` route `40.3 kB`, First Load JS `127 kB` (shared `87.1 kB`).
-  - Implementation: `/` route `45.9 kB` (`+5.6 kB`), First Load JS `133 kB` (`+6.0 kB` gzipped, meeting `< 8 kB` target; shared unchanged at `87.1 kB`).
-- **Frozen Holdout Ablations (`npm run bench:categorization`, 186 non-abstain + conflicting probes)**:
-  - Prior Only (Baseline A): Coverage `41.4%` (`33.3%` mature), Selective Precision `98.7%` (`96.9%` mature), Mature Macro-F1 `0.482`, Personal Acc `19.3%`, Partial-Overlap Acc `3.5%`, Tier-2 Brier `0.0573`, Log-Loss `0.1962`.
-  - Prior + Memory (Baseline B): Coverage `63.4%` (`62.5%` mature), Selective Precision `99.2%` (`98.3%` mature), Mature Macro-F1 `0.755`, Personal Acc `49.6%`, Partial-Overlap Acc `3.5%`, Tier-2 Brier `0.0594`, Log-Loss `0.1864`.
-  - **Full MVP (Tier 1 + Tier 2)**: Coverage `90.3%` (`95.8%` mature), Selective Precision `99.4%` (`100.0%` mature), Overall Top-1 `89.8%`, Mature Macro-F1 `0.977`, Personal Acc `87.4%` (`+68.1 pp` vs. Baseline A), Partial-Overlap Acc `93.0%` (`+89.5 pp` vs. Baseline B), Tier-2 Brier `0.0566`, Log-Loss `0.1669`.
+  - Post-Remediation Implementation: `/` route `46.4 kB` (`+6.1 kB`), First Load JS `133 kB` (`+6.0 kB` gzipped, meeting `< 8 kB` target; shared unchanged at `87.1 kB`).
+- **Frozen Holdout Ablations (`npm run bench:categorization`, 186 identical non-abstain items + conflicting probes; frozen holdout & hyperparameters unchanged)**:
+  - Prior Only (Baseline A): Coverage `41.4%` (`33.3%` mature), Selective Precision `98.7%` (`96.9%` mature), Mature Macro-F1 `0.482`, Personal Acc `19.3%`, Partial-Overlap Acc `3.5%`, Full-Pop Brier `0.5079`, Full-Pop Log-Loss `1.1226` (`tier2N = 78`: `0.0573` / `0.1962`).
+  - Prior + Memory (Baseline B): Coverage `63.4%` (`62.5%` mature), Selective Precision `99.2%` (`98.3%` mature), Mature Macro-F1 `0.755`, Personal Acc `49.6%`, Partial-Overlap Acc `3.5%`, Full-Pop Brier `0.4370`, Full-Pop Log-Loss `0.9637` (`tier2N = 60`: `0.0594` / `0.1864`).
+  - **Full MVP (Tier 1 + Tier 2)**: Coverage `90.3%` (`95.8%` mature), Selective Precision `99.4%` (`100.0%` mature), Overall Top-1 `89.8%`, Mature Macro-F1 `0.977`, Personal Acc `87.4%` (`+68.1 pp` vs. Baseline A), Partial-Overlap Acc `93.0%` (`+89.5 pp` vs. Baseline B), Full-Pop Brier `0.2064`, Full-Pop Log-Loss `0.4769` (`tier2N = 115`: `0.0566` / `0.1669`).
 - **Latency (`bench:categorization`, 1,000 expenses)**:
-  - `predictCategory`: p50 `0.015 ms`, p95 `0.047 ms` (meets `< 2 ms` target).
-  - `trainCategorizer(1,000)`: p50 `18.090 ms`, p95 `63.262 ms` (passes `< 200 ms` CI sanity guard; exceeds `< 15 ms` aspirational target slightly on container CPU; runs lazily only on modal open).
+  - `predictCategory`: p50 `0.004 ms`, p95 `0.016 ms` (meets `< 2 ms` target).
+  - `trainCategorizer(1,000)`: p50 `8.915 ms`, p95 `14.396 ms` (meets `< 15 ms` target and `< 200 ms` CI sanity guard; lazy on modal open only).
+- **Targeted Post-Review Browser Regression QA (`http://localhost:3012`, `1280×800`, 2026-12-27)**:
+  - `IR-04` (Stale-Debounce Suppression): Replacing `"Electricity utility bill"` with `"Uber airport ride"` cleared the stale `Bills` chip immediately (`< 50 ms`, `count = 0`, `0 px` shift) before the fresh `Transportation` chip rendered after `150 ms`.
+  - `IR-05` (Keyboard Focus Preservation): Pressing `Enter` on `Apply` moved `:focus` directly to the applied Category button (`Transportation`), and pressing `Tab` advanced to `Entertainment` (not `Close modal`); pressing `Enter` on `Dismiss` moved `:focus` directly back to the selected Category button (`Transportation`).
+  - `IR-08` (Documentation Screenshot): Refreshed `docs/assets/add-expense-modal.png` from a clean `1280×800` capture showing the updated field order (`Amount & Date → Description → Category`) and the live emerald `Suggested: Bills` chip below Category.
+  - `IR-06` & `IR-07`: Explicitly documented as deferred limitations in `docs/dev/smart-categorization.md`.

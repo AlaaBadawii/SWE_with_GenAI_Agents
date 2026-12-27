@@ -16,8 +16,6 @@ This guide explains how to add, edit, delete, search, filter, and sort expenses 
      - Suggestions are strictly **suggest-only**: LedgerFlow never changes your selected category automatically. Click **Apply** to select the suggested category, or click **×** to dismiss it.
 3. Click **Add Expense** to save.
 
-> **Screenshot Note**: The historical screenshot below (`add-expense-modal.png`) predates the updated field order (**Description** above **Category**) and the inline suggestion chip slot below the Category buttons.
-
 ![Add New Expense Modal](../assets/add-expense-modal.png)
 
 **Expected outcome**: The modal closes, a green confirmation toast appears in the bottom-right corner, the expense is saved to browser `localStorage`, and all summary cards, charts, and transaction totals update immediately.
