@@ -18,6 +18,7 @@ import { ActiveTab, Header } from "@/components/Header";
 import { SpendingCharts } from "@/components/SpendingCharts";
 import { SummaryCards } from "@/components/SummaryCards";
 import { ToastContainer } from "@/components/Toast";
+import { useCategorizer } from "@/hooks/useCategorizer";
 import { useExpenses } from "@/hooks/useExpenses";
 import { useToasts } from "@/hooks/useToasts";
 import { formatCurrency } from "@/lib/format";
@@ -73,6 +74,7 @@ export default function HomePage() {
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const { toasts, pushToast, dismissToast } = useToasts();
+  const categorizer = useCategorizer(expenses, isFormOpen);
 
   const deferredExpenses = useDeferredValue(filteredExpenses);
   const deferredFilteredTotal = useDeferredValue(analytics.filteredTotal);
@@ -296,7 +298,21 @@ export default function HomePage() {
             <Database className="h-3.5 w-3.5 text-slate-400" />
             <span>Data is saved locally in your browser via localStorage.</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={categorizer.toggleEnabled}
+              aria-pressed={categorizer.enabled}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            >
+              <Sparkles
+                className={`h-3.5 w-3.5 ${
+                  categorizer.enabled ? "text-indigo-500" : "text-slate-400"
+                }`}
+                aria-hidden="true"
+              />
+              Smart suggestions: {categorizer.enabled ? "On" : "Off"}
+            </button>
             <button
               type="button"
               onClick={handleLoadSample}
@@ -324,6 +340,8 @@ export default function HomePage() {
         editingExpense={editingExpense}
         onClose={handleCloseForm}
         onSubmit={handleFormSubmit}
+        suggestCategory={categorizer.predict}
+        categorizationEnabled={categorizer.enabled}
       />
 
       {/* Delete Single Expense Modal */}

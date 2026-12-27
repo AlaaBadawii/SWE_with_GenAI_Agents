@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Calendar, DollarSign, FileText, X } from "lucide-react";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { CATEGORY_STYLES } from "@/lib/constants";
 import { getTodayISO } from "@/lib/format";
 import { hasFormErrors, validateExpenseForm } from "@/lib/validation";
+import { CategorySuggestion } from "@/types/categorization";
 import {
   EXPENSE_CATEGORIES,
   Expense,
@@ -14,6 +15,7 @@ import {
   ExpenseFormValues,
 } from "@/types/expense";
 import { CategoryIcon } from "./CategoryIcon";
+import { CategorySuggestionChip } from "./CategorySuggestionChip";
 
 interface ExpenseFormModalProps {
   isOpen: boolean;
@@ -25,13 +27,19 @@ interface ExpenseFormModalProps {
     category: ExpenseCategory;
     description: string;
   }) => void;
+  suggestCategory?: (description: string) => CategorySuggestion | null;
+  categorizationEnabled?: boolean;
 }
+
+const SUGGESTION_DEBOUNCE_MS = 150;
 
 export function ExpenseFormModal({
   isOpen,
   editingExpense,
   onClose,
   onSubmit,
+  suggestCategory,
+  categorizationEnabled = false,
 }: ExpenseFormModalProps) {
   const [values, setValues] = useState<ExpenseFormValues>({
     date: getTodayISO(),
@@ -42,6 +50,14 @@ export function ExpenseFormModal({
   const [errors, setErrors] = useState<ExpenseFormErrors>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [userHasSelectedCategory, setUserHasSelectedCategory] = useState(false);
+  const [rawSuggestion, setRawSuggestion] = useState<CategorySuggestion | null>(
+    null
+  );
+  const [dismissedState, setDismissedState] = useState<{
+    category: ExpenseCategory;
+    normalizedDesc: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,6 +68,7 @@ export function ExpenseFormModal({
         category: editingExpense.category,
         description: editingExpense.description,
       });
+      setUserHasSelectedCategory(true);
     } else {
       setValues({
         date: getTodayISO(),
@@ -59,11 +76,64 @@ export function ExpenseFormModal({
         category: "Food",
         description: "",
       });
+      setUserHasSelectedCategory(false);
     }
     setErrors({});
     setTouched({});
     setIsSubmitting(false);
+    setRawSuggestion(null);
+    setDismissedState(null);
   }, [isOpen, editingExpense]);
+
+  useEffect(() => {
+    if (!isOpen || !categorizationEnabled || !suggestCategory) {
+      setRawSuggestion(null);
+      return;
+    }
+
+    const trimmed = values.description.trim();
+    if (trimmed.length < 2) {
+      setRawSuggestion(null);
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      setRawSuggestion(suggestCategory(values.description));
+    }, SUGGESTION_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [isOpen, categorizationEnabled, suggestCategory, values.description]);
+
+  const normalizedCurrentDesc = values.description.trim().toLowerCase();
+
+  const visibleSuggestion = useMemo(() => {
+    if (!categorizationEnabled || !rawSuggestion) {
+      return null;
+    }
+    if (
+      rawSuggestion.category === values.category &&
+      userHasSelectedCategory
+    ) {
+      return null;
+    }
+    if (
+      dismissedState &&
+      dismissedState.category === rawSuggestion.category &&
+      dismissedState.normalizedDesc === normalizedCurrentDesc
+    ) {
+      return null;
+    }
+    return rawSuggestion;
+  }, [
+    categorizationEnabled,
+    rawSuggestion,
+    values.category,
+    userHasSelectedCategory,
+    dismissedState,
+    normalizedCurrentDesc,
+  ]);
 
   const dialogRef = useModalAccessibility({ isOpen, onClose });
 
@@ -221,39 +291,6 @@ export function ExpenseFormModal({
             </div>
           </div>
 
-          {/* Category Selector */}
-          <div>
-            <span className="block text-sm font-medium text-slate-700">
-              Category <span className="text-rose-500">*</span>
-            </span>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {EXPENSE_CATEGORIES.map((category) => {
-                const style = CATEGORY_STYLES[category];
-                const isSelected = values.category === category;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    onClick={() => updateField("category", category)}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
-                      isSelected
-                        ? `${style.borderClass} ${style.bgClass} ${style.textClass} ring-2 ${style.ringClass}`
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                    }`}
-                  >
-                    <CategoryIcon category={category} className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{category}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {errors.category && (
-              <p className="mt-1.5 text-xs font-medium text-rose-600">
-                {errors.category}
-              </p>
-            )}
-          </div>
-
           {/* Description */}
           <div>
             <div className="flex items-center justify-between">
@@ -292,6 +329,58 @@ export function ExpenseFormModal({
                 {errors.description}
               </p>
             )}
+          </div>
+
+          {/* Category Selector */}
+          <div>
+            <span className="block text-sm font-medium text-slate-700">
+              Category <span className="text-rose-500">*</span>
+            </span>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {EXPENSE_CATEGORIES.map((category) => {
+                const style = CATEGORY_STYLES[category];
+                const isSelected = values.category === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => {
+                      updateField("category", category);
+                      setUserHasSelectedCategory(true);
+                    }}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
+                      isSelected
+                        ? `${style.borderClass} ${style.bgClass} ${style.textClass} ring-2 ${style.ringClass}`
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <CategoryIcon category={category} className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{category}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {errors.category && (
+              <p className="mt-1.5 text-xs font-medium text-rose-600">
+                {errors.category}
+              </p>
+            )}
+            <CategorySuggestionChip
+              suggestion={visibleSuggestion}
+              onApply={(suggestedCategory) => {
+                updateField("category", suggestedCategory);
+                setUserHasSelectedCategory(true);
+                setDismissedState(null);
+              }}
+              onDismiss={() => {
+                if (rawSuggestion) {
+                  setDismissedState({
+                    category: rawSuggestion.category,
+                    normalizedDesc: normalizedCurrentDesc,
+                  });
+                }
+              }}
+            />
           </div>
 
           {/* Footer Buttons */}

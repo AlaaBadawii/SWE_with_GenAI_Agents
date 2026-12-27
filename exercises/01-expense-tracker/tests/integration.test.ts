@@ -4,6 +4,8 @@ import {
   computeAnalyticsDashboard,
   DEFAULT_ANALYTICS_FILTERS,
 } from "@/lib/analytics";
+import { predictCategory, trainCategorizer } from "@/lib/categorization";
+import { createSampleExpenses } from "@/lib/constants";
 import { resolveQuickDateRange } from "@/lib/dates";
 import {
   computeExportSummary,
@@ -470,5 +472,71 @@ describe("Analytics & Data Export Integration", () => {
     assert.equal(exportResult.payload.summary.totalAmount, 20.29);
     assert.equal(formatCurrency(analytics.kpis.totalSpending), "$20.29");
     assert.equal(formatCurrency(exportResult.payload.summary.totalAmount), "$20.29");
+  });
+});
+
+describe("Smart Categorization Cross-Module Integration", () => {
+  it("never mutates shared Expense[] and preserves Analytics + Export parity", () => {
+    const snapshot = structuredClone(SHARED_EXPENSES);
+
+    const model = trainCategorizer(SHARED_EXPENSES, {
+      referenceDate: REFERENCE_DATE,
+    });
+    const prediction = predictCategory(model, {
+      description: "Monthly fiber internet",
+    });
+
+    assert.equal(prediction?.category, "Bills");
+    assert.deepEqual(SHARED_EXPENSES, snapshot);
+
+    const analytics = computeAnalyticsDashboard(
+      SHARED_EXPENSES,
+      DEFAULT_ANALYTICS_FILTERS,
+      REFERENCE_DATE
+    );
+    const jsonExport = generateExport(SHARED_EXPENSES, {
+      format: "json",
+      filters: DEFAULT_EXPORT_FILTERS,
+      includeSummary: true,
+    });
+
+    assert.equal(jsonExport.ok, true);
+    if (!jsonExport.ok) return;
+    const parsed = JSON.parse(jsonExport.payload.content as string);
+    assert.equal(parsed.schemaVersion, "1.0");
+    assert.equal(parsed.summary.totalAmount, analytics.kpis.totalSpending);
+    assert.equal(parsed.expenses.length, SHARED_EXPENSES.length);
+    // Ensure zero categorization metadata leaks into exported Expense objects
+    for (const exported of parsed.expenses as Record<string, unknown>[]) {
+      assert.equal("suggestedCategory" in exported, false);
+      assert.equal("confidence" in exported, false);
+    }
+  });
+
+  it("isolates unedited sample-* expenses while preserving Analytics & Export behavior on sample data", () => {
+    const samples = createSampleExpenses();
+    const snapshot = structuredClone(samples);
+
+    const model = trainCategorizer(samples, { referenceDate: REFERENCE_DATE });
+    assert.equal(model.eligibleExpenseCount, 0);
+    assert.equal(model.phraseMemory.size, 0);
+    assert.deepEqual(samples, snapshot);
+
+    // Cold-start prior still classifies well-known everyday terms cleanly
+    assert.equal(
+      predictCategory(model, { description: "Electricity utility bill" })
+        ?.category,
+      "Bills"
+    );
+
+    // Analytics & Export continue consuming all 15 sample records normally
+    const analytics = computeAnalyticsDashboard(
+      samples,
+      DEFAULT_ANALYTICS_FILTERS,
+      REFERENCE_DATE
+    );
+    const exportSummary = computeExportSummary(samples);
+    assert.equal(analytics.kpis.transactionCount, 15);
+    assert.equal(exportSummary.totalExpenses, 15);
   });
 });
