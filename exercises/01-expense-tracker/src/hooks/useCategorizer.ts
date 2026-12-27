@@ -6,8 +6,8 @@ import {
   trainCategorizer,
 } from "@/lib/categorization";
 import { getTodayLocalISO } from "@/lib/dates";
-import { CategorySuggestion } from "@/types/categorization";
-import { Expense } from "@/types/expense";
+import { CategorySuggestion, CategorizerModel } from "@/types/categorization";
+import { Expense, ExpenseCategory } from "@/types/expense";
 
 export const SMART_CATEGORIZATION_STORAGE_KEY =
   "expense-tracker:v1:smart-categorization-enabled";
@@ -58,6 +58,69 @@ export function resolvePreferenceFromStorageEvent(
     return true;
   }
   return event.newValue !== "false";
+}
+
+export function computeLazyCategorizerModel(
+  expenses: readonly Expense[],
+  isActive: boolean,
+  enabled: boolean,
+  referenceDate: string,
+  trainer: typeof trainCategorizer = trainCategorizer
+): CategorizerModel | null {
+  if (!isActive || !enabled) {
+    return null;
+  }
+  return trainer(expenses, { referenceDate });
+}
+
+export interface SuggestionVisibilityInput {
+  readonly enabled: boolean;
+  readonly currentDescription: string;
+  readonly selectedCategory: ExpenseCategory;
+  readonly userHasSelectedCategory: boolean;
+  readonly suggestionState: {
+    readonly forDescription: string;
+    readonly suggestion: CategorySuggestion | null;
+  } | null;
+  readonly dismissedState: {
+    readonly category: ExpenseCategory;
+    readonly normalizedDesc: string;
+  } | null;
+}
+
+/**
+ * Pure visibility & freshness resolver for ExpenseFormModal (IR-03, IR-04).
+ * Ensures stale suggestions computed for a previous description are never shown
+ * or clickable during the 150 ms debounce interval.
+ */
+export function resolveVisibleSuggestion(
+  input: SuggestionVisibilityInput
+): CategorySuggestion | null {
+  if (!input.enabled || !input.suggestionState) {
+    return null;
+  }
+  if (input.suggestionState.forDescription !== input.currentDescription) {
+    return null;
+  }
+  const suggestion = input.suggestionState.suggestion;
+  if (!suggestion) {
+    return null;
+  }
+  if (
+    suggestion.category === input.selectedCategory &&
+    input.userHasSelectedCategory
+  ) {
+    return null;
+  }
+  const normalizedCurrentDesc = input.currentDescription.trim().toLowerCase();
+  if (
+    input.dismissedState &&
+    input.dismissedState.category === suggestion.category &&
+    input.dismissedState.normalizedDesc === normalizedCurrentDesc
+  ) {
+    return null;
+  }
+  return suggestion;
 }
 
 export function useCategorizer(
@@ -112,12 +175,16 @@ export function useCategorizer(
   }, []);
 
   // Lazy model build: zero CPU cost on mount or while ExpenseFormModal is closed
-  const model = useMemo(() => {
-    if (!isActive || !enabled) {
-      return null;
-    }
-    return trainCategorizer(expenses, { referenceDate });
-  }, [expenses, isActive, enabled, referenceDate]);
+  const model = useMemo(
+    () =>
+      computeLazyCategorizerModel(
+        expenses,
+        isActive,
+        enabled,
+        referenceDate
+      ),
+    [expenses, isActive, enabled, referenceDate]
+  );
 
   const predict = useCallback(
     (description: string): CategorySuggestion | null => {

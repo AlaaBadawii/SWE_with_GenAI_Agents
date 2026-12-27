@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, DollarSign, FileText, X } from "lucide-react";
+import { resolveVisibleSuggestion } from "@/hooks/useCategorizer";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { CATEGORY_STYLES } from "@/lib/constants";
 import { getTodayISO } from "@/lib/format";
@@ -51,13 +52,17 @@ export function ExpenseFormModal({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [userHasSelectedCategory, setUserHasSelectedCategory] = useState(false);
-  const [rawSuggestion, setRawSuggestion] = useState<CategorySuggestion | null>(
-    null
-  );
+  const [suggestionState, setSuggestionState] = useState<{
+    forDescription: string;
+    suggestion: CategorySuggestion | null;
+  } | null>(null);
   const [dismissedState, setDismissedState] = useState<{
     category: ExpenseCategory;
     normalizedDesc: string;
   } | null>(null);
+  const categoryButtonRefs = useRef<
+    Partial<Record<ExpenseCategory, HTMLButtonElement | null>>
+  >({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -81,24 +86,28 @@ export function ExpenseFormModal({
     setErrors({});
     setTouched({});
     setIsSubmitting(false);
-    setRawSuggestion(null);
+    setSuggestionState(null);
     setDismissedState(null);
   }, [isOpen, editingExpense]);
 
   useEffect(() => {
     if (!isOpen || !categorizationEnabled || !suggestCategory) {
-      setRawSuggestion(null);
+      setSuggestionState(null);
       return;
     }
 
-    const trimmed = values.description.trim();
+    const currentDescription = values.description;
+    const trimmed = currentDescription.trim();
     if (trimmed.length < 2) {
-      setRawSuggestion(null);
+      setSuggestionState(null);
       return;
     }
 
     const timerId = window.setTimeout(() => {
-      setRawSuggestion(suggestCategory(values.description));
+      setSuggestionState({
+        forDescription: currentDescription,
+        suggestion: suggestCategory(currentDescription),
+      });
     }, SUGGESTION_DEBOUNCE_MS);
 
     return () => {
@@ -108,32 +117,25 @@ export function ExpenseFormModal({
 
   const normalizedCurrentDesc = values.description.trim().toLowerCase();
 
-  const visibleSuggestion = useMemo(() => {
-    if (!categorizationEnabled || !rawSuggestion) {
-      return null;
-    }
-    if (
-      rawSuggestion.category === values.category &&
-      userHasSelectedCategory
-    ) {
-      return null;
-    }
-    if (
-      dismissedState &&
-      dismissedState.category === rawSuggestion.category &&
-      dismissedState.normalizedDesc === normalizedCurrentDesc
-    ) {
-      return null;
-    }
-    return rawSuggestion;
-  }, [
-    categorizationEnabled,
-    rawSuggestion,
-    values.category,
-    userHasSelectedCategory,
-    dismissedState,
-    normalizedCurrentDesc,
-  ]);
+  const visibleSuggestion = useMemo(
+    () =>
+      resolveVisibleSuggestion({
+        enabled: categorizationEnabled,
+        currentDescription: values.description,
+        selectedCategory: values.category,
+        userHasSelectedCategory,
+        suggestionState,
+        dismissedState,
+      }),
+    [
+      categorizationEnabled,
+      values.description,
+      values.category,
+      userHasSelectedCategory,
+      suggestionState,
+      dismissedState,
+    ]
+  );
 
   const dialogRef = useModalAccessibility({ isOpen, onClose });
 
@@ -343,6 +345,9 @@ export function ExpenseFormModal({
                 return (
                   <button
                     key={category}
+                    ref={(el) => {
+                      categoryButtonRefs.current[category] = el;
+                    }}
                     type="button"
                     onClick={() => {
                       updateField("category", category);
@@ -368,16 +373,29 @@ export function ExpenseFormModal({
             <CategorySuggestionChip
               suggestion={visibleSuggestion}
               onApply={(suggestedCategory) => {
+                if (
+                  !visibleSuggestion ||
+                  suggestionState?.forDescription !== values.description
+                ) {
+                  return;
+                }
                 updateField("category", suggestedCategory);
                 setUserHasSelectedCategory(true);
                 setDismissedState(null);
+                // Preserve keyboard focus inside the Category grid after chip unmounts (IR-05)
+                categoryButtonRefs.current[suggestedCategory]?.focus();
               }}
               onDismiss={() => {
-                if (rawSuggestion) {
+                if (
+                  visibleSuggestion &&
+                  suggestionState?.forDescription === values.description
+                ) {
                   setDismissedState({
-                    category: rawSuggestion.category,
+                    category: visibleSuggestion.category,
                     normalizedDesc: normalizedCurrentDesc,
                   });
+                  // Keep focus on the currently selected Category button so Tab continues naturally (IR-05)
+                  categoryButtonRefs.current[values.category]?.focus();
                 }
               }}
             />

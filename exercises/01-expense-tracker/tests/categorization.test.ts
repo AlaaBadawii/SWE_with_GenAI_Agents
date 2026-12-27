@@ -56,6 +56,9 @@ interface PrequentialMetrics {
   readonly personalPartialCorrect: number;
   readonly abstainSliceTotal: number;
   readonly abstainSliceAbstained: number;
+  readonly fullPopBrierScore: number;
+  readonly fullPopNegLogLoss: number;
+  readonly tier2ProbCount: number;
   readonly brierScore: number | null;
   readonly negLogLoss: number | null;
 }
@@ -111,6 +114,25 @@ function evaluatePrequential(
   let brierSum = 0;
   let logLossSum = 0;
   let probCount = 0;
+  let fullPopBrierSum = 0;
+  let fullPopLogLossSum = 0;
+
+  const uniformP = 1 / EXPENSE_CATEGORIES.length;
+  const smoothMemoryProbs = (
+    weights: ReadonlyMap<ExpenseCategory, number>
+  ): ReadonlyMap<ExpenseCategory, number> => {
+    const alpha = 0.5;
+    let total = 0;
+    weights.forEach((w) => {
+      total += w;
+    });
+    const denom = total + alpha * EXPENSE_CATEGORIES.length;
+    const out = new Map<ExpenseCategory, number>();
+    for (const cat of EXPENSE_CATEGORIES) {
+      out.set(cat, ((weights.get(cat) ?? 0) + alpha) / denom);
+    }
+    return out;
+  };
 
   const matureStart = Math.floor(fixture.length / 2);
   const maturePairs: Array<{
@@ -125,6 +147,7 @@ function evaluatePrequential(
 
     let suggestion = null;
     let probabilities: ReadonlyMap<ExpenseCategory, number> | null = null;
+    let fullPopProbs: ReadonlyMap<ExpenseCategory, number> | null = null;
 
     if (mode === "prior_only") {
       const priorModel = trainCategorizer([], { referenceDate: refDate });
@@ -133,6 +156,7 @@ function evaluatePrequential(
       });
       suggestion = breakdown.suggestion;
       probabilities = breakdown.probabilities;
+      fullPopProbs = breakdown.probabilities;
     } else if (mode === "memory_plus_prior") {
       const fullModel = trainCategorizer(history, { referenceDate: refDate });
       const priorModel = trainCategorizer([], { referenceDate: refDate });
@@ -140,21 +164,24 @@ function evaluatePrequential(
         item.expense.description,
         CURATED_PHRASES
       );
+      const memEntry =
+        normalized.phraseKey.length > 0
+          ? fullModel.phraseMemory.get(normalized.phraseKey)
+          : undefined;
       // Use Tier 1 memory from fullModel, otherwise fall back strictly to cold-start priorModel
-      if (
-        normalized.phraseKey.length > 0 &&
-        fullModel.phraseMemory.has(normalized.phraseKey)
-      ) {
+      if (memEntry) {
         const memBreakdown = scoreCategories(fullModel, {
           description: item.expense.description,
         });
         suggestion = memBreakdown.suggestion;
+        fullPopProbs = smoothMemoryProbs(memEntry.weights);
       } else {
         const priorBreakdown = scoreCategories(priorModel, {
           description: item.expense.description,
         });
         suggestion = priorBreakdown.suggestion;
         probabilities = priorBreakdown.probabilities;
+        fullPopProbs = priorBreakdown.probabilities;
       }
     } else {
       const fullModel = trainCategorizer(history, { referenceDate: refDate });
@@ -163,6 +190,19 @@ function evaluatePrequential(
       });
       suggestion = breakdown.suggestion;
       probabilities = breakdown.probabilities;
+      if (breakdown.probabilities) {
+        fullPopProbs = breakdown.probabilities;
+      } else {
+        const normalized = normalizeDescription(
+          item.expense.description,
+          CURATED_PHRASES
+        );
+        const memEntry =
+          normalized.phraseKey.length > 0
+            ? fullModel.phraseMemory.get(normalized.phraseKey)
+            : undefined;
+        fullPopProbs = memEntry ? smoothMemoryProbs(memEntry.weights) : null;
+      }
     }
 
     if (item.slice === "ambiguous_abstain") {
@@ -217,6 +257,19 @@ function evaluatePrequential(
       }
     }
 
+    let fullSqErr = 0;
+    for (const cat of EXPENSE_CATEGORIES) {
+      const p = fullPopProbs ? (fullPopProbs.get(cat) ?? 0) : uniformP;
+      const y = cat === item.expense.category ? 1 : 0;
+      fullSqErr += (p - y) * (p - y);
+    }
+    fullPopBrierSum += fullSqErr;
+    const pTrueFull = Math.max(
+      1e-12,
+      fullPopProbs ? (fullPopProbs.get(item.expense.category) ?? 0) : uniformP
+    );
+    fullPopLogLossSum += -Math.log(pTrueFull);
+
     if (probabilities) {
       let sqErr = 0;
       for (const cat of EXPENSE_CATEGORIES) {
@@ -246,6 +299,11 @@ function evaluatePrequential(
     personalPartialCorrect,
     abstainSliceTotal,
     abstainSliceAbstained,
+    fullPopBrierScore:
+      nonAbstainTotal > 0 ? fullPopBrierSum / nonAbstainTotal : 0,
+    fullPopNegLogLoss:
+      nonAbstainTotal > 0 ? fullPopLogLossSum / nonAbstainTotal : 0,
+    tier2ProbCount: probCount,
     brierScore: probCount > 0 ? brierSum / probCount : null,
     negLogLoss: probCount > 0 ? logLossSum / probCount : null,
   };
@@ -414,15 +472,18 @@ describe("Mathematical Guarantees, Determinism, & Abstention (AC-1, AC-2, AC-4, 
     assert.equal(rarePred?.category, "Bills");
   });
 
-  it("enforces Tier 2 lexical-support guard under 95/5 skew so class prior alone cannot emit predictions (VN-1, AC-5)", () => {
+  it("enforces Tier 2 lexical-support guard under strong class skew so class prior alone cannot emit predictions (VN-1, AC-5, IR-01)", () => {
+    // 600 Food (12 with "neuttok") vs 10 Shopping (1 with "neuttok"):
+    // logPrior(Food) >> logPrior(Shopping) pushes Food's total score over Shopping by >= 0.70 nats,
+    // even though "neuttok" has higher smoothed likelihood in Shopping (adv("neuttok") < 0 for Food).
     const skewed: Expense[] = [];
-    for (let i = 0; i < 190; i += 1) {
+    for (let i = 0; i < 600; i += 1) {
       skewed.push(
         makeExpense({
           id: `skew-food-${i}`,
           date: "2026-10-01",
           category: "Food",
-          description: i < 10 ? "sharedtoken meal" : `food item ${i} lunch`,
+          description: i < 12 ? "neuttok meal" : `food item ${i} lunch`,
         })
       );
     }
@@ -432,20 +493,26 @@ describe("Mathematical Guarantees, Determinism, & Abstention (AC-1, AC-2, AC-4, 
           id: `skew-shop-${i}`,
           date: "2026-10-01",
           category: "Shopping",
-          description: i === 0 ? "sharedtoken gadget" : `shopping item ${i} shirt`,
+          description: i < 1 ? "neuttok gadget" : `shopping item ${i} shirt`,
         })
       );
     }
 
     const model = trainCategorizer(skewed, { referenceDate: "2026-10-15" });
-    const breakdown = scoreCategories(model, { description: "sharedtoken" });
-    // Even if Food has huge logPrior, if sharedtoken has higher likelihood in Shopping than Food,
-    // Food MUST NOT win without positive lexical support (adv > 0).
-    if (breakdown.suggestion !== null) {
-      assert.ok(breakdown.suggestion.matchedTokens.length > 0);
-      assert.ok(breakdown.suggestion.reason.startsWith("Based on "));
-      assert.equal(breakdown.suggestion.reason.includes("%"), false);
-    }
+    const breakdown = scoreCategories(model, { description: "neuttok" });
+
+    assert.ok(breakdown.logScores !== null);
+    assert.ok(
+      (breakdown.logScores.get("Food") ?? -Infinity) >
+        (breakdown.logScores.get("Shopping") ?? Infinity),
+      "Expected Food to lead on combined score due to class prior"
+    );
+    assert.ok(
+      breakdown.margin !== null && breakdown.margin >= MIN_LOG_ODDS_MARGIN,
+      `Expected margin >= ${MIN_LOG_ODDS_MARGIN} so the lexical-support guard (not the margin gate) is exercised; got ${breakdown.margin}`
+    );
+    // Unconditional assertion: VN-1 lexical-support guard MUST force abstention
+    assert.equal(breakdown.suggestion, null);
   });
 
   it("abstains safely on empty, numeric, punctuation, gibberish, exact ties, and conflicting merchants (AC-5)", () => {
@@ -683,6 +750,19 @@ describe("Disjoint Evaluation, Ablations, & Sanity Latency Guard (AC-6, NFR-04, 
     );
     assert.ok(fullMvp.brierScore !== null && Number.isFinite(fullMvp.brierScore));
     assert.ok(fullMvp.negLogLoss !== null && Number.isFinite(fullMvp.negLogLoss));
+    // Equivalent full-population (186-item) Brier & log-loss must strictly beat both simpler baselines (IR-02)
+    assert.equal(baselineA.nonAbstainTotal, fullMvp.nonAbstainTotal);
+    assert.equal(baselineB.nonAbstainTotal, fullMvp.nonAbstainTotal);
+    assert.ok(
+      fullMvp.fullPopBrierScore < baselineB.fullPopBrierScore &&
+        baselineB.fullPopBrierScore < baselineA.fullPopBrierScore,
+      `Expected full-pop Brier Full (${fullMvp.fullPopBrierScore.toFixed(4)}) < B (${baselineB.fullPopBrierScore.toFixed(4)}) < A (${baselineA.fullPopBrierScore.toFixed(4)})`
+    );
+    assert.ok(
+      fullMvp.fullPopNegLogLoss < baselineB.fullPopNegLogLoss &&
+        baselineB.fullPopNegLogLoss < baselineA.fullPopNegLogLoss,
+      `Expected full-pop LogLoss Full (${fullMvp.fullPopNegLogLoss.toFixed(4)}) < B (${baselineB.fullPopNegLogLoss.toFixed(4)}) < A (${baselineA.fullPopNegLogLoss.toFixed(4)})`
+    );
   });
 
   it("rebuilds a 1,000-expense model within a generous non-flaky CI sanity ceiling (< 200 ms)", () => {
@@ -786,5 +866,159 @@ describe("Preference Storage Resilience & Cross-Tab Parsing (FR-12, AC-10)", () 
         value: originalWindow,
       });
     }
+  });
+
+  it("skips model training lazily when inactive or disabled and builds only when active and enabled (IR-03)", async () => {
+    const { computeLazyCategorizerModel } = await import(
+      "@/hooks/useCategorizer"
+    );
+    const expenses = [
+      makeExpense({ id: "lazy-1", category: "Food", description: "Joe's Bagels" }),
+    ];
+
+    let trainCalls = 0;
+    const spyTrainer: typeof trainCategorizer = (list, opts) => {
+      trainCalls += 1;
+      return trainCategorizer(list, opts);
+    };
+
+    // Modal closed -> 0 training calls
+    assert.equal(
+      computeLazyCategorizerModel(expenses, false, true, "2026-10-15", spyTrainer),
+      null
+    );
+    assert.equal(trainCalls, 0);
+
+    // Feature disabled -> 0 training calls even when modal open
+    assert.equal(
+      computeLazyCategorizerModel(expenses, true, false, "2026-10-15", spyTrainer),
+      null
+    );
+    assert.equal(trainCalls, 0);
+
+    // Active and enabled -> trains exactly once
+    const model = computeLazyCategorizerModel(
+      expenses,
+      true,
+      true,
+      "2026-10-15",
+      spyTrainer
+    );
+    assert.equal(trainCalls, 1);
+    assert.ok(model !== null);
+    assert.equal(model.eligibleExpenseCount, 1);
+  });
+
+  it("enforces suggest-only visibility, dismiss/re-trigger rules, and stale-debounce suppression (IR-03, IR-04)", async () => {
+    const { resolveVisibleSuggestion } = await import("@/hooks/useCategorizer");
+
+    const billsSuggestion = {
+      category: "Bills" as const,
+      source: "prior" as const,
+      reason: 'Based on "electricity", "bill"',
+      matchedTokens: ["electricity", "bill"],
+    };
+
+    // Fresh suggestion shown in Add mode even before user selects category
+    assert.deepEqual(
+      resolveVisibleSuggestion({
+        enabled: true,
+        currentDescription: "Electricity bill",
+        selectedCategory: "Food",
+        userHasSelectedCategory: false,
+        suggestionState: {
+          forDescription: "Electricity bill",
+          suggestion: billsSuggestion,
+        },
+        dismissedState: null,
+      }),
+      billsSuggestion
+    );
+
+    // IR-04: Stale suggestion from previous description suppressed during debounce window
+    assert.equal(
+      resolveVisibleSuggestion({
+        enabled: true,
+        currentDescription: "Uber airport ride",
+        selectedCategory: "Food",
+        userHasSelectedCategory: false,
+        suggestionState: {
+          forDescription: "Electricity bill",
+          suggestion: billsSuggestion,
+        },
+        dismissedState: null,
+      }),
+      null
+    );
+
+    // Suppressed when user already selected the same category (or in Edit mode)
+    assert.equal(
+      resolveVisibleSuggestion({
+        enabled: true,
+        currentDescription: "Electricity bill",
+        selectedCategory: "Bills",
+        userHasSelectedCategory: true,
+        suggestionState: {
+          forDescription: "Electricity bill",
+          suggestion: billsSuggestion,
+        },
+        dismissedState: null,
+      }),
+      null
+    );
+
+    // Suppressed when dismissed for the same category and normalized description
+    assert.equal(
+      resolveVisibleSuggestion({
+        enabled: true,
+        currentDescription: "  Electricity bill  ",
+        selectedCategory: "Food",
+        userHasSelectedCategory: false,
+        suggestionState: {
+          forDescription: "  Electricity bill  ",
+          suggestion: billsSuggestion,
+        },
+        dismissedState: {
+          category: "Bills",
+          normalizedDesc: "electricity bill",
+        },
+      }),
+      null
+    );
+
+    // Re-triggers once description is materially edited
+    assert.deepEqual(
+      resolveVisibleSuggestion({
+        enabled: true,
+        currentDescription: "Electricity bill March",
+        selectedCategory: "Food",
+        userHasSelectedCategory: false,
+        suggestionState: {
+          forDescription: "Electricity bill March",
+          suggestion: billsSuggestion,
+        },
+        dismissedState: {
+          category: "Bills",
+          normalizedDesc: "electricity bill",
+        },
+      }),
+      billsSuggestion
+    );
+
+    // Suppressed immediately when feature is disabled
+    assert.equal(
+      resolveVisibleSuggestion({
+        enabled: false,
+        currentDescription: "Electricity bill",
+        selectedCategory: "Food",
+        userHasSelectedCategory: false,
+        suggestionState: {
+          forDescription: "Electricity bill",
+          suggestion: billsSuggestion,
+        },
+        dismissedState: null,
+      }),
+      null
+    );
   });
 });

@@ -38,6 +38,33 @@ function computeMacroF1(
   return classes > 0 ? sum / classes : 0;
 }
 
+function smoothedMemoryProbabilities(
+  weights: ReadonlyMap<ExpenseCategory, number>
+): ReadonlyMap<ExpenseCategory, number> {
+  const alpha = 0.5;
+  let total = 0;
+  weights.forEach((w) => {
+    total += w;
+  });
+  const denom = total + alpha * EXPENSE_CATEGORIES.length;
+  const probs = new Map<ExpenseCategory, number>();
+  for (const cat of EXPENSE_CATEGORIES) {
+    probs.set(cat, ((weights.get(cat) ?? 0) + alpha) / denom);
+  }
+  return probs;
+}
+
+function uniformProbabilities(): ReadonlyMap<ExpenseCategory, number> {
+  const p = 1 / EXPENSE_CATEGORIES.length;
+  const probs = new Map<ExpenseCategory, number>();
+  for (const cat of EXPENSE_CATEGORIES) {
+    probs.set(cat, p);
+  }
+  return probs;
+}
+
+const UNIFORM_PROBS = uniformProbabilities();
+
 function runAblation(
   label: string,
   fixture: readonly LabeledEvalExpense[],
@@ -50,9 +77,11 @@ function runAblation(
   let personalCorrect = 0;
   let partialCount = 0;
   let partialCorrect = 0;
-  let brierSum = 0;
-  let logLossSum = 0;
-  let probCount = 0;
+  let fullPopBrierSum = 0;
+  let fullPopLogLossSum = 0;
+  let tier2BrierSum = 0;
+  let tier2LogLossSum = 0;
+  let tier2ProbCount = 0;
 
   const matureStart = Math.floor(fixture.length / 2);
   let matureTotal = 0;
@@ -71,33 +100,56 @@ function runAblation(
     const refDate = item.expense.date;
 
     let suggestion = null;
-    let probs: ReadonlyMap<ExpenseCategory, number> | null = null;
+    let tier2Probs: ReadonlyMap<ExpenseCategory, number> | null = null;
+    let fullPopProbs: ReadonlyMap<ExpenseCategory, number> = UNIFORM_PROBS;
 
     if (mode === "prior_only") {
       const m = trainCategorizer([], { referenceDate: refDate });
       const b = scoreCategories(m, { description: item.expense.description });
       suggestion = b.suggestion;
-      probs = b.probabilities;
+      tier2Probs = b.probabilities;
+      fullPopProbs = b.probabilities ?? UNIFORM_PROBS;
     } else if (mode === "memory_plus_prior") {
       const full = trainCategorizer(history, { referenceDate: refDate });
       const prior = trainCategorizer([], { referenceDate: refDate });
       const norm = normalizeDescription(item.expense.description, CURATED_PHRASES);
-      if (norm.phraseKey.length > 0 && full.phraseMemory.has(norm.phraseKey)) {
+      const memEntry =
+        norm.phraseKey.length > 0
+          ? full.phraseMemory.get(norm.phraseKey)
+          : undefined;
+      if (memEntry) {
         suggestion = scoreCategories(full, {
           description: item.expense.description,
         }).suggestion;
+        fullPopProbs = smoothedMemoryProbabilities(memEntry.weights);
       } else {
         const b = scoreCategories(prior, {
           description: item.expense.description,
         });
         suggestion = b.suggestion;
-        probs = b.probabilities;
+        tier2Probs = b.probabilities;
+        fullPopProbs = b.probabilities ?? UNIFORM_PROBS;
       }
     } else {
       const full = trainCategorizer(history, { referenceDate: refDate });
       const b = scoreCategories(full, { description: item.expense.description });
       suggestion = b.suggestion;
-      probs = b.probabilities;
+      tier2Probs = b.probabilities;
+      if (b.probabilities) {
+        fullPopProbs = b.probabilities;
+      } else {
+        const norm = normalizeDescription(
+          item.expense.description,
+          CURATED_PHRASES
+        );
+        const memEntry =
+          norm.phraseKey.length > 0
+            ? full.phraseMemory.get(norm.phraseKey)
+            : undefined;
+        fullPopProbs = memEntry
+          ? smoothedMemoryProbabilities(memEntry.weights)
+          : UNIFORM_PROBS;
+      }
     }
 
     evalCount += 1;
@@ -124,18 +176,31 @@ function runAblation(
       partialCount += 1;
       if (suggestion?.category === item.expense.category) partialCorrect += 1;
     }
-    if (probs) {
+
+    // Equivalent full-population Brier & negative log-loss (identical evalCount across all modes, IR-02)
+    let fullSq = 0;
+    for (const cat of EXPENSE_CATEGORIES) {
+      const p = fullPopProbs.get(cat) ?? 0;
+      const y = cat === item.expense.category ? 1 : 0;
+      fullSq += (p - y) * (p - y);
+    }
+    fullPopBrierSum += fullSq;
+    fullPopLogLossSum += -Math.log(
+      Math.max(1e-12, fullPopProbs.get(item.expense.category) ?? 0)
+    );
+
+    if (tier2Probs) {
       let sq = 0;
       for (const cat of EXPENSE_CATEGORIES) {
-        const p = probs.get(cat) ?? 0;
+        const p = tier2Probs.get(cat) ?? 0;
         const y = cat === item.expense.category ? 1 : 0;
         sq += (p - y) * (p - y);
       }
-      brierSum += sq;
-      logLossSum += -Math.log(
-        Math.max(1e-12, probs.get(item.expense.category) ?? 0)
+      tier2BrierSum += sq;
+      tier2LogLossSum += -Math.log(
+        Math.max(1e-12, tier2Probs.get(item.expense.category) ?? 0)
       );
-      probCount += 1;
+      tier2ProbCount += 1;
     }
   }
 
@@ -151,8 +216,11 @@ function runAblation(
     matureMacroF1: computeMacroF1(maturePairs).toFixed(3),
     personalAcc: `${((personalCorrect / personalCount) * 100).toFixed(1)}%`,
     partialAcc: `${((partialCorrect / partialCount) * 100).toFixed(1)}%`,
-    tier2Brier: probCount > 0 ? (brierSum / probCount).toFixed(4) : "n/a",
-    tier2LogLoss: probCount > 0 ? (logLossSum / probCount).toFixed(4) : "n/a",
+    fullBrier: (fullPopBrierSum / evalCount).toFixed(4),
+    fullLogLoss: (fullPopLogLossSum / evalCount).toFixed(4),
+    tier2N: tier2ProbCount,
+    tier2Brier: tier2ProbCount > 0 ? (tier2BrierSum / tier2ProbCount).toFixed(4) : "n/a",
+    tier2LogLoss: tier2ProbCount > 0 ? (tier2LogLossSum / tier2ProbCount).toFixed(4) : "n/a",
   };
 }
 

@@ -36,7 +36,8 @@ const RAW_HOLDOUT_ITEMS: readonly RawHoldoutItem[] = [
   { dayOffset: 5, amount: 88.0, category: "Shopping", description: "Denim jeans and button shirt", slice: "common" },
   { dayOffset: 6, amount: 65.0, category: "Other", description: "Veterinary checkup fee", slice: "common" },
 
-  // First occurrences of holdout-only custom/local merchants (strictly unseen in dev & priors)
+  // First occurrences of holdout-only custom/local merchants (strictly disjoint from dev;
+  // some realistic business names naturally include generic domain words such as Bakery/Dental/Transit)
   { dayOffset: 7, amount: 13.4, category: "Food", description: "Alder & Oat", slice: "personal_repeat", customMerchant: "alder oat" },
   { dayOffset: 8, amount: 22.8, category: "Food", description: "Marigold Dumpling", slice: "personal_repeat", customMerchant: "marigold dumpling" },
   { dayOffset: 9, amount: 18.5, category: "Transportation", description: "Crestline Ferries", slice: "personal_repeat", customMerchant: "crestline ferries" },
