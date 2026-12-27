@@ -2,8 +2,8 @@
 
 - **Project**: LedgerFlow Personal Expense Tracker (`exercises/01-expense-tracker`)
 - **Project Spec Baseline Status**: `Approved` (2026-12-27, explicit human approval)
-- **Baseline Commit**: `767eda8` (`main`)
-- **Working Branch**: `feature/ml-expense-categorization`
+- **Baseline Commit**: `767eda8` (`main`); updated on final repository integration (`integration/final-budgets-recurring-ml`)
+- **Working Branch**: `main` (integrated)
 
 This directory is the authoritative Spec-Driven Development (SDD) specification home for LedgerFlow, governed by [`AGENTS.md`](../AGENTS.md) and root [`AGENTS.md`](../../../AGENTS.md).
 
@@ -31,7 +31,9 @@ Feature specifications live in numbered subdirectories under `specs/NN-<feature-
 | `01-core-expense-tracker` | Implemented prior to SDD adoption (documented in `docs/`) | `Verified` (Legacy baseline) | Core CRUD, validation, `localStorage`, overview dashboard |
 | `02-analytics-dashboard` | Implemented prior to SDD adoption (documented in `docs/`) | `Verified` (Legacy baseline) | Dedicated Analytics tab and pure `src/lib/analytics/` engine |
 | `03-data-export` | Implemented prior to SDD adoption (documented in `docs/`) | `Verified` (Legacy baseline) | Modular CSV, JSON v1.0, and PDF 1.4 export system |
-| `04-ml-expense-categorization` | [`04-ml-expense-categorization/`](./04-ml-expense-categorization/README.md) | `Verified` (Rev 1.0) | Client-side 2-tier smart categorization MVP |
+| `04-ml-expense-categorization` | [`04-ml-expense-categorization/`](./04-ml-expense-categorization/README.md) | `Verified` (Rev 1.0, integrated on `main`) | Client-side 2-tier smart categorization MVP |
+| `05-category-budgets` | Integrated from parallel feature branch (`feature/category-budgets`, documented in `docs/`) | `Verified` (Integrated) | Monthly per-category spending limits (`expense-tracker:v1:budgets`), progress card, settings modal |
+| `06-recurring-expenses` | Integrated from parallel feature branch (`feature/recurring-expenses`, documented in `docs/`) | `Verified` (Integrated) | Recurring payment rules (`expense-tracker:v1:recurring`), one-click logging, repeating-pattern detection |
 
 ---
 

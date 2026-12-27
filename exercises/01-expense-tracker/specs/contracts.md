@@ -45,7 +45,9 @@ export interface Expense {
 | Storage Key | Owner | Schema | Compatibility Rule |
 | :--- | :--- | :--- | :--- |
 | `expense-tracker:v1:expenses` (`STORAGE_KEY`) | `src/lib/storage.ts` | JSON array of `Expense` | **Immutable schema** for MVP features. No ML metadata, extra fields, or breaking changes permitted. |
-| Optional feature preference keys (`expense-tracker:v1:<feature-pref>`) | Feature hook | Primitive/small JSON | Must be best-effort (`try/catch`), SSR-safe, cross-tab `StorageEvent`-aware (including `event.key === null`), and MUST NEVER block Expense CRUD on `QuotaExceededError` or disabled storage. |
+| `expense-tracker:v1:budgets` (`BUDGETS_STORAGE_KEY`) | `src/lib/budgets.ts` | JSON object `CategoryBudgetMap` | Atomic persistence, SSR-safe, cross-tab `StorageEvent`-aware (including `event.key === null`), isolated from `Expense[]`. |
+| `expense-tracker:v1:recurring` (`RECURRING_STORAGE_KEY`) | `src/lib/recurring.ts` | JSON array of `RecurringExpense` | Atomic persistence, SSR-safe, cross-tab `StorageEvent`-aware (including `event.key === null`), logs into `Expense[]` via `buildExpenseInputFromRecurring`. |
+| `expense-tracker:v1:smart-categorization-enabled` (`SMART_CATEGORIZATION_STORAGE_KEY`) | `src/hooks/useCategorizer.ts` | Literal `"true"` or `"false"` (`< 10` bytes) | Best-effort (`try/catch`), SSR-safe, cross-tab `StorageEvent`-aware (including `event.key === null`), and MUST NEVER block Expense CRUD on `QuotaExceededError` or disabled storage. |
 
 ---
 

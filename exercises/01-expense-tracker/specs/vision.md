@@ -17,15 +17,15 @@ LedgerFlow is a lightweight, privacy-first, client-side personal expense tracker
 
 ## 3. Scope: Implemented vs. Planned Behavior
 
-### Confirmed Implemented Behavior (Baseline `767eda8`)
+### Confirmed Implemented Behavior
 - Expense CRUD across 6 closed categories (`Food`, `Transportation`, `Entertainment`, `Shopping`, `Bills`, `Other`) with UTC calendar validation (`2000..2100` on form input; `1900..2100` on storage load) and cent-accurate USD rounding (`(0, 1_000_000]`).
 - Atomic `localStorage` persistence under `"expense-tracker:v1:expenses"` with schema normalization, malformed-record recovery warnings, first-visit 15-item sample seeding, and cross-tab `StorageEvent` synchronization.
-- Overview dashboard (4 KPI cards, 6-month trend bar chart, interactive category donut), filterable/sortable Transactions view, and shared modal accessibility (`useModalAccessibility`).
+- Overview dashboard (4 KPI cards, Monthly Category Budgets card, 6-month trend bar chart, interactive category donut), filterable/sortable Transactions view, and shared modal accessibility (`useModalAccessibility`).
+- Monthly Category Budgets (`src/lib/budgets.ts`, `src/hooks/useBudgets.ts`, `src/components/budgets/`) stored under `"expense-tracker:v1:budgets"` with per-category limits, `ok`/`warning`/`exceeded` progress indicators, and click-to-filter category rows.
+- Recurring Expenses & Pattern Detection (`src/lib/recurring.ts`, `src/hooks/useRecurringExpenses.ts`, `src/components/recurring/`) stored under `"expense-tracker:v1:recurring"` with 5 cadences, header due-count badge, one-click occurrence logging, and repeating-pattern detection.
 - Comprehensive Analytics Dashboard (`src/lib/analytics/` + `src/components/analytics/`) with date presets, custom ranges, multi-category cross-filtering, adaptive trend charts, period comparisons, and rule-based spending insights.
 - Modular Data Export (`src/lib/export/` + `src/components/export/`) supporting RFC 4180 CSV with CWE-1236 formula neutralization, JSON `schemaVersion: "1.0"`, and dependency-free multi-page PDF 1.4.
-
-### Confirmed Planned Behavior
-- **Smart Expense Categorization MVP (`04-ml-expense-categorization`)**: A zero-dependency, 100% client-side, suggest-only 2-tier categorization assistant derived exclusively from current eligible `Expense[]` records, delivering immediate cold-start utility, 1-shot personal merchant recall, smooth personalization, and mathematically exact unlearning.
+- Smart Expense Categorization MVP (`04-ml-expense-categorization`): A zero-dependency, 100% client-side, suggest-only 2-tier categorization assistant derived exclusively from current eligible `Expense[]` records, delivering immediate cold-start utility, 1-shot personal merchant recall, smooth personalization, and mathematically exact unlearning.
 
 ### Explicit Project Non-Goals
 - Backend servers, external databases, cloud sync, authentication, or telemetry/analytics beacons.
@@ -53,7 +53,7 @@ LedgerFlow is a lightweight, privacy-first, client-side personal expense tracker
 
 ## 5. Success Criteria
 
-- Existing 81 automated baseline tests and all new feature/integration tests pass with zero regressions.
+- All 132 automated tests across 7 suites (core, budgets, recurring, export, analytics, categorization, integration) pass with zero regressions.
 - `npm run typecheck`, `npm run lint`, and `npm run build` pass with zero errors.
 - Shared data, storage, export, analytics, and modal accessibility contracts remain backward-compatible.
 - Documentation (`README.md`, `docs/dev/`, `docs/user/`) accurately reflects verified behavior.

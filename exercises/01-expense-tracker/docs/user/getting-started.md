@@ -21,10 +21,11 @@ When you open LedgerFlow for the first time, it automatically loads **15 sample 
 
 At the top of the screen, the header provides quick access to every primary view and action:
 
-- **Dashboard / Analytics / Expenses tabs**:
-  - **Dashboard** displays your 4 overview summary KPI cards, both overview spending charts, and the filterable Transactions list below.
+- **Dashboard / Analytics / Expenses / Recurring tabs**:
+  - **Dashboard** displays your 4 overview summary KPI cards, your **Monthly Budgets** card, both overview spending charts, and the filterable Transactions list below.
   - **Analytics** opens the dedicated **Spending Analytics** workspace with date-range presets, multi-category filters, adaptive spending-over-time charts, period-over-period comparisons, highest-spending category rankings, and automated spending insights. See [Using the Analytics Dashboard](./analytics-dashboard.md).
   - **Expenses** (with a live badge showing your total expense count) hides the summary cards and charts so you can focus directly on searching, filtering, editing, and reviewing all transactions.
+  - **Recurring** (with an amber due-count badge when scheduled payments are due) manages repeating bills and subscriptions, one-click occurrence logging, and automatic repeating-pattern detection. See [Category Budgets & Recurring Expenses](./budgets-and-recurring.md).
 - **Export**: Opens the **Export Expenses** modal to configure and download CSV, JSON, or PDF files. See [Exporting Data & Reports](./exporting-data.md).
 - **+ Add Expense**: Opens the modal form to record a new expense.
 
@@ -66,6 +67,7 @@ All recorded expenses are saved locally in your browser's `localStorage`:
 
 ## Next Steps
 
-- [Managing Expenses](./managing-expenses.md) — Add, edit, delete, search, filter, and sort transactions.
+- [Managing Expenses](./managing-expenses.md) — Add, edit, delete, search, filter, and sort transactions (including suggest-only Smart Categorization).
+- [Category Budgets & Recurring Expenses](./budgets-and-recurring.md) — Set monthly per-category budget limits, track recurring bills, and log due payments in one click.
 - [Using the Analytics Dashboard](./analytics-dashboard.md) — Analyze trends over time, compare periods, and review actionable spending insights.
 - [Exporting Data & Reports](./exporting-data.md) — Export all or filtered expenses to CSV, JSON, or PDF with optional financial summaries.
