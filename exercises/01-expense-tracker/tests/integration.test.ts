@@ -4,6 +4,7 @@ import {
   computeAnalyticsDashboard,
   DEFAULT_ANALYTICS_FILTERS,
 } from "@/lib/analytics";
+import { computeMonthlyBudgetSummary } from "@/lib/budgets";
 import { predictCategory, trainCategorizer } from "@/lib/categorization";
 import { createSampleExpenses } from "@/lib/constants";
 import { resolveQuickDateRange } from "@/lib/dates";
@@ -16,8 +17,14 @@ import {
   type ExportFormat,
 } from "@/lib/export";
 import { formatCurrency } from "@/lib/format";
+import {
+  buildExpenseInputFromRecurring,
+  detectRecurringPatterns,
+} from "@/lib/recurring";
 import type { AnalyticsFilters } from "@/types/analytics";
+import type { CategoryBudgetMap } from "@/types/budget";
 import type { Expense, ExpenseCategory } from "@/types/expense";
+import type { RecurringExpense } from "@/types/recurring";
 
 function makeExpense(
   overrides: Partial<Expense> & {
@@ -538,5 +545,156 @@ describe("Smart Categorization Cross-Module Integration", () => {
     const exportSummary = computeExportSummary(samples);
     assert.equal(analytics.kpis.transactionCount, 15);
     assert.equal(exportSummary.totalExpenses, 15);
+  });
+});
+
+describe("Category Budgets & Recurring Expenses Integration", () => {
+  it("logging a recurring expense updates monthly budget status, aligns with analytics totals, and trains smart categorization without mutating Expense[]", () => {
+    const budgets: CategoryBudgetMap = {
+      Bills: 200,
+      Food: 100,
+    };
+    const monthKey = "2026-12";
+
+    const beforeSummary = computeMonthlyBudgetSummary(
+      SHARED_EXPENSES,
+      budgets,
+      monthKey
+    );
+    const billsBefore = beforeSummary.items.find((i) => i.category === "Bills");
+    assert.ok(billsBefore);
+    assert.equal(billsBefore.spent, 129.99);
+    assert.equal(billsBefore.remaining, 70.01);
+    assert.equal(billsBefore.status, "ok");
+
+    const recurringRule: RecurringExpense = {
+      id: "rec-cloud-storage",
+      description: "Cloud backup subscription",
+      amount: 85.0,
+      category: "Bills",
+      frequency: "monthly",
+      startDate: "2026-10-25",
+      nextDueDate: "2026-12-25",
+      endDate: null,
+      isActive: true,
+      lastGeneratedDate: "2026-11-25",
+      createdAt: "2026-10-25T10:00:00.000Z",
+      updatedAt: "2026-11-25T10:00:00.000Z",
+    };
+
+    const expenseInput = buildExpenseInputFromRecurring(recurringRule);
+    const loggedExpense = makeExpense({
+      id: "exp-logged-rec",
+      ...expenseInput,
+    });
+    const updatedExpenses = [...SHARED_EXPENSES, loggedExpense];
+    const snapshot = structuredClone(updatedExpenses);
+
+    const afterSummary = computeMonthlyBudgetSummary(
+      updatedExpenses,
+      budgets,
+      monthKey
+    );
+    const billsAfter = afterSummary.items.find((i) => i.category === "Bills");
+    assert.ok(billsAfter);
+    assert.equal(billsAfter.spent, 214.99);
+    assert.equal(billsAfter.remaining, -14.99);
+    assert.equal(billsAfter.status, "exceeded");
+    assert.equal(afterSummary.exceededCount, 1);
+
+    const analyticsThisMonth = computeAnalyticsDashboard(
+      updatedExpenses,
+      {
+        preset: "this-month",
+        startDate: "",
+        endDate: "",
+        categories: [],
+        granularity: "auto",
+      },
+      REFERENCE_DATE
+    );
+    assert.equal(
+      afterSummary.totalSpentAllCategories,
+      analyticsThisMonth.kpis.totalSpending
+    );
+
+    const analyticsBills = analyticsThisMonth.topCategories.find(
+      (cat) => cat.category === "Bills"
+    );
+    assert.ok(analyticsBills);
+    assert.equal(analyticsBills.total, billsAfter.spent);
+
+    // Verify smart categorization learns from the logged recurring expense without mutating Expense[]
+    const model = trainCategorizer(updatedExpenses, {
+      referenceDate: REFERENCE_DATE,
+    });
+    const suggestion = predictCategory(model, {
+      description: "Cloud backup subscription",
+    });
+    assert.ok(suggestion);
+    assert.equal(suggestion.category, "Bills");
+    assert.equal(suggestion.source, "memory");
+    assert.deepEqual(updatedExpenses, snapshot);
+  });
+
+  it("detects repeating expenses from shared history and stops suggesting them once tracked", () => {
+    const expensesWithPattern: Expense[] = [
+      ...SHARED_EXPENSES,
+      makeExpense({
+        id: "exp-gym-1",
+        date: "2026-10-05",
+        amount: 49.99,
+        category: "Other",
+        description: "City Fitness Membership",
+      }),
+      makeExpense({
+        id: "exp-gym-2",
+        date: "2026-11-05",
+        amount: 49.99,
+        category: "Other",
+        description: "City Fitness Membership",
+      }),
+      makeExpense({
+        id: "exp-gym-3",
+        date: "2026-12-05",
+        amount: 49.99,
+        category: "Other",
+        description: "City Fitness Membership",
+      }),
+    ];
+
+    const detectedBefore = detectRecurringPatterns(expensesWithPattern, []);
+    const gymCandidate = detectedBefore.find(
+      (c) => c.description === "City Fitness Membership"
+    );
+    assert.ok(gymCandidate, "Expected repeating membership to be detected");
+    assert.equal(gymCandidate.category, "Other");
+    assert.equal(gymCandidate.suggestedFrequency, "monthly");
+    assert.equal(gymCandidate.occurrenceCount, 3);
+    assert.equal(gymCandidate.averageAmount, 49.99);
+    assert.equal(gymCandidate.nextEstimatedDate, "2027-01-05");
+
+    const trackedRule: RecurringExpense = {
+      id: "rec-gym",
+      description: gymCandidate.description,
+      amount: gymCandidate.averageAmount,
+      category: gymCandidate.category,
+      frequency: gymCandidate.suggestedFrequency,
+      startDate: gymCandidate.nextEstimatedDate,
+      nextDueDate: gymCandidate.nextEstimatedDate,
+      endDate: null,
+      isActive: true,
+      lastGeneratedDate: null,
+      createdAt: "2026-12-25T10:00:00.000Z",
+      updatedAt: "2026-12-25T10:00:00.000Z",
+    };
+
+    const detectedAfter = detectRecurringPatterns(expensesWithPattern, [
+      trackedRule,
+    ]);
+    assert.equal(
+      detectedAfter.some((c) => c.description === "City Fitness Membership"),
+      false
+    );
   });
 });

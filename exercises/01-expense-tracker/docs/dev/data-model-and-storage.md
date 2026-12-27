@@ -64,8 +64,10 @@ export interface Expense {
 | `MonthlyPoint` | Single bucket in the overview 6-month trend (`key` as `YYYY-MM`, `label`, `fullLabel`, `total`, `count`). |
 | `ToastMessage` | Transient notification payload (`id`, `type: "success" \| "error" \| "info"`, `message`). |
 
-### Analytics, Export, & Smart Categorization Domain Types
+### Feature Domain Types
 
+- **Category Budgets Types** ([`src/types/budget.ts`](../../src/types/budget.ts)): Defines `CategoryBudgetMap` (`Partial<Record<ExpenseCategory, number>>`), `BudgetStatus` (`"ok" | "warning" | "exceeded" | "unset"`), `CategoryBudgetProgress` (`category`, `limit`, `spent`, `remaining`, `percentage`, `status`, `transactionCount`), and `MonthlyBudgetSummary` (`monthKey`, `totalBudget`, `totalSpentInBudgetedCategories`, `totalSpentAllCategories`, `overallPercentage`, `budgetedCategoryCount`, `warningCount`, `exceededCount`, `items`).
+- **Recurring Expenses Types** ([`src/types/recurring.ts`](../../src/types/recurring.ts)): Defines `RECURRING_FREQUENCIES` (`"weekly" | "biweekly" | "monthly" | "quarterly" | "yearly"`), `RecurringFrequency`, `RecurringExpense` (`id`, `description`, `amount`, `category`, `frequency`, `startDate`, `nextDueDate`, `endDate`, `isActive`, `lastGeneratedDate`, `createdAt`, `updatedAt`), `RecurringExpenseInput`, `RecurringExpenseFormValues`, `RecurringExpenseFormErrors`, `DetectedRecurringCandidate`, and `RecurringSummary` (`activeCount`, `pausedCount`, `dueCount`, `estimatedMonthlyTotal`, `estimatedAnnualTotal`).
 - **Analytics Types** ([`src/types/analytics.ts`](../../src/types/analytics.ts)): Defines `DateRangePreset`, `TrendGranularity`, `ResolvedGranularity`, `AnalyticsFilters`, `DateRangeWindow`, `AnalyticsKpis`, `CategoryAnalyticsItem`, `TrendBucket`, `TrendSeries`, `ComparisonStatus`, `PeriodMetricsSnapshot`, `CategoryShift`, `PeriodComparison`, `InsightTone`, `InsightKind`, `SpendingInsight`, and `AnalyticsDashboardData`. See [Analytics Dashboard Reference](./analytics-dashboard.md).
 - **Export Types** ([`src/lib/export/types.ts`](../../src/lib/export/types.ts)): Defines `ExportFormat`, `ExportScope`, `ExportFilterCriteria`, `ExportOptions`, `ExportValidationErrorCode`, `ExportValidationError`, `ExportSummary`, `ExportPayload`, and `ExportResult`. See [Modular Data Export System Reference](./export-system.md).
 - **Categorization Types** ([`src/types/categorization.ts`](../../src/types/categorization.ts)): Defines `SuggestionSource`, `CategorizationInput`, `CategorySuggestion`, `TrainCategorizerOptions`, `CategoryScoreBreakdown`, `PriorTerm`, `PhraseMemoryEntry`, and `CategorizerModel`. See [Smart Expense Categorization Reference](./smart-categorization.md).
@@ -87,11 +89,13 @@ Validation is implemented as pure functions `isValidCalendarDate`, `isValidExpen
 
 ## Persistence (`localStorage`)
 
-LedgerFlow has no backend server or database; all persisted expense data lives in the primary `expense-tracker:v1:expenses` key, accompanied by one optional `< 10` byte boolean UI preference for smart suggestions. Analytics filters, export selections, and the in-memory categorization model are ephemeral and never persisted (zero ML feedback logs or model weights are stored).
+LedgerFlow has no backend server or database; all persisted application state lives in three primary versioned browser `localStorage` keys (`expenses`, `budgets`, `recurring`), accompanied by one optional `< 10` byte boolean UI preference for smart suggestions. Analytics filters, export selections, and the in-memory categorization model are ephemeral and never persisted (zero ML feedback logs or model weights are stored).
 
 | Key | Constant & Module | Schema | Retention / Cap |
 | :--- | :--- | :--- | :--- |
 | `expense-tracker:v1:expenses` | `STORAGE_KEY` in [`src/lib/constants.ts`](../../src/lib/constants.ts); read/written in [`src/lib/storage.ts`](../../src/lib/storage.ts) | `Expense[]` JSON array | Uncapped (bounded by browser `localStorage` quota) |
+| `expense-tracker:v1:budgets` | `BUDGETS_STORAGE_KEY` in [`src/lib/budgets.ts`](../../src/lib/budgets.ts) | `CategoryBudgetMap` JSON object (`{ [category]: number }`) | At most 6 keys (one per `ExpenseCategory`); unset categories omitted |
+| `expense-tracker:v1:recurring` | `RECURRING_STORAGE_KEY` in [`src/lib/recurring.ts`](../../src/lib/recurring.ts) | `RecurringExpense[]` JSON array | Uncapped (bounded by browser `localStorage` quota) |
 | `expense-tracker:v1:smart-categorization-enabled` | `SMART_CATEGORIZATION_STORAGE_KEY` in [`src/hooks/useCategorizer.ts`](../../src/hooks/useCategorizer.ts) | Literal `"true"` or `"false"` (defaults to `true` when absent/unreadable) | `< 10` bytes; best-effort `try/catch` (never blocks Expense CRUD on `QuotaExceededError`); synced across tabs via `StorageEvent` (including `key === null`) |
 
 ### Hydration & First-Visit Seeding
@@ -106,7 +110,20 @@ LedgerFlow has no backend server or database; all persisted expense data lives i
 - **Partial Corruption & Error Recovery**: If some array items are malformed or have duplicate IDs, valid entries are retained and `{ data: valid, error: "Some malformed stored expense records were skipped." }` is returned. Non-array payloads return `{ data: [], error: "Stored expense data was malformed and has been reset." }`, and JSON parse or storage access errors return `{ data: [], error: "Unable to read expenses from localStorage." }`.
 - **Atomic Persistence**: Inside [`useExpenses`](../../src/hooks/useExpenses.ts), `persist(next)` writes to `localStorage` first and updates in-memory state (`expenses` / `expensesRef`) only when the write succeeds. `tryAddExpense`, `updateExpense`, `deleteExpense`, `clearAllExpenses`, and `loadSampleData` return explicit persistence outcomes (`{ expense, saved }` or `boolean`) so [`HomePage`](../../src/app/page.tsx) avoids showing misleading success toasts when storage writes fail.
 - **Cross-Tab Synchronization**: `useExpenses` listens for `window` `"storage"` events targeting `STORAGE_KEY` (as well as `event.key === null` storage-clear events) and reloads normalized data via `parseStoredExpenses` so concurrent browser tabs stay in sync.
-- **Visible Error Banner**: Storage read/write failures (such as disabled storage or exceeded browser quota) and partial-corruption warnings are surfaced via a dismissible `role="alert"` banner at the top of the main view (`storageError`).
+- **Visible Error Banners**: Storage read/write failures (such as disabled storage or exceeded browser quota) and partial-corruption warnings are surfaced via dismissible `role="alert"` banners at the top of the main view (`storageError`, `budgetError`, and `recurringError`).
+
+### Category Budgets Validation & Storage (`expense-tracker:v1:budgets`)
+
+- **Amount Validation (`validateBudgetAmount`)**: Blank/whitespace-only inputs clear a category's budget (`value: undefined`). Non-empty values must match `/^\d+(\.\d{1,2})?$/` and resolve to a finite number in `(0, 1_000_000]` (`BUDGET_MAX_AMOUNT`), rounded to 2 decimal places.
+- **Schema Normalization (`parseStoredBudgets`)**: Rejects malformed JSON or non-object roots (returning `{ data: {}, error }`). Iterates object entries, retaining only valid `ExpenseCategory` keys with finite limits in `(0, 1_000_000]` (cent-rounded) and surfacing a warning if invalid entries were skipped.
+- **Progress Classification (`computeMonthlyBudgetSummary`)**: Filters expenses by `getMonthKey(expense.date) === monthKey`, sums spending in integer cents, and classifies budgeted categories as `"ok"` (`< 80%`), `"warning"` (`>= 80%` and `<= 100%`, `BUDGET_WARNING_THRESHOLD = 80`), or `"exceeded"` (`> 100%`), sorting `exceeded` → `warning` → `ok` (highest usage % first) followed by `"unset"` categories by spent descending.
+- **Atomic Persistence & Cross-Tab Sync**: [`useBudgets`](../../src/hooks/useBudgets.ts) writes via `saveBudgetsToStorage` before updating React state and listens to `window` `"storage"` events on `BUDGETS_STORAGE_KEY` (and `event.key === null`).
+
+### Recurring Expenses Validation & Storage (`expense-tracker:v1:recurring`)
+
+- **Form & Programmatic Validation (`validateRecurringForm`, `isValidRecurringInput`)**: Enforces trimmed description length `2..140` chars, positive amount `<= 1,000,000` with up to 2 decimal places, valid `ExpenseCategory`, valid `RecurringFrequency`, valid UTC calendar `startDate` in `2000..2100`, and optional `endDate` in `2000..2100` that is on or after `startDate`.
+- **Schema Normalization (`parseStoredRecurring`)**: Validates each record's non-empty trimmed `id` (deduplicating duplicate IDs), trimmed `description` (`1..500` chars), cent-rounded `amount` in `(0, 1_000_000]`, valid `category` and `frequency`, valid ISO calendar `startDate` and `nextDueDate` (`1900..2100`), optional valid `endDate` (`>= startDate`) and `lastGeneratedDate`, boolean `isActive`, and backfills missing `createdAt`/`updatedAt` timestamps. Malformed entries are skipped with a warning while preserving valid rules.
+- **Atomic Persistence & Cross-Tab Sync**: [`useRecurringExpenses`](../../src/hooks/useRecurringExpenses.ts) persists atomically via `saveRecurringToStorage`, syncs across tabs via `window` `"storage"` events on `RECURRING_STORAGE_KEY` (and `event.key === null`), and refreshes `todayISO` on window `focus` and `visibilitychange` events to handle midnight due-date rollovers.
 
 ---
 
