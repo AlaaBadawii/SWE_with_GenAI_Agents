@@ -148,6 +148,18 @@ Use descriptive, lowercase, hyphen-separated names.
 - Verify that the correct branch is active before editing files.
 - Stop if branching would risk losing or mixing existing work.
 
+## Skill Usage and Context Efficiency
+
+- Load only skills required for the current task or workflow stage.
+- When a skill is explicitly requested, execute it directly without evaluating unrelated skills.
+- Follow skill dependencies explicitly defined by the active workflow.
+- Do not unnecessarily scan or load unrelated skill instructions.
+- Load additional skills only when justified by a concrete task requirement.
+- Provide subagents with only their assigned scope, applicable repository instructions, relevant contracts, and required skill instructions.
+- Avoid repeating discovery, analysis, and planning already completed by the parent agent.
+- Reuse existing findings and execution results when they remain valid.
+- Minimize unnecessary context loading, tool calls, and redundant work without compromising correctness or required verification.
+
 ### Parallel Development
 
 - Use dedicated Git worktrees for independent parallel tasks.
