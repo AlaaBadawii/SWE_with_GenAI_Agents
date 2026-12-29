@@ -17,6 +17,7 @@ import { ExpenseFiltersBar } from "@/components/ExpenseFiltersBar";
 import { ExpenseFormModal } from "@/components/ExpenseFormModal";
 import { ExpenseList } from "@/components/ExpenseList";
 import { ActiveTab, Header } from "@/components/Header";
+import { MonthlyInsights } from "@/components/insights/MonthlyInsights";
 import { RecurringExpensesPanel } from "@/components/recurring/RecurringExpensesPanel";
 import { RecurringFormModal } from "@/components/recurring/RecurringFormModal";
 import { SpendingCharts } from "@/components/SpendingCharts";
@@ -247,6 +248,17 @@ export default function HomePage() {
   const handleOpenBudgetModal = useCallback(() => {
     setIsBudgetModalOpen(true);
   }, []);
+
+  const handleSelectCategoryFromInsights = useCallback(
+    (category: ExpenseCategory) => {
+      setFilters((prev) => ({
+        ...prev,
+        category,
+      }));
+      setActiveTab("expenses");
+    },
+    [setFilters]
+  );
 
   const handleCloseBudgetModal = useCallback(() => {
     setIsBudgetModalOpen(false);
@@ -481,6 +493,20 @@ export default function HomePage() {
                 expenses={expenses}
                 onAddExpense={handleOpenAdd}
                 onLoadSample={handleLoadSample}
+              />
+            )}
+
+            {/* Insights Tab: Monthly Insights Dashboard */}
+            {activeTab === "insights" && (
+              <MonthlyInsights
+                expenses={expenses}
+                budgets={budgets}
+                referenceDate={todayISO}
+                monthLabel={currentMonthLabel}
+                onManageBudgets={handleOpenBudgetModal}
+                onAddExpense={handleOpenAdd}
+                onLoadSample={handleLoadSample}
+                onSelectCategory={handleSelectCategoryFromInsights}
               />
             )}
 

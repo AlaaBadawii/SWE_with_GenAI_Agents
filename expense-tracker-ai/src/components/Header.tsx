@@ -2,7 +2,12 @@
 
 import { Download, Plus, Wallet } from "lucide-react";
 
-export type ActiveTab = "overview" | "analytics" | "expenses" | "recurring";
+export type ActiveTab =
+  | "overview"
+  | "analytics"
+  | "insights"
+  | "expenses"
+  | "recurring";
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -42,12 +47,12 @@ export function Header({
         {/* Navigation Tabs */}
         <nav
           aria-label="Primary"
-          className="hidden items-center rounded-xl bg-slate-100/90 p-1 md:flex"
+          className="hidden items-center rounded-xl bg-slate-100/90 p-1 lg:flex"
         >
           <button
             type="button"
             onClick={() => onTabChange("overview")}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+            className={`rounded-lg px-2.5 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:px-4 ${
               activeTab === "overview"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -58,7 +63,7 @@ export function Header({
           <button
             type="button"
             onClick={() => onTabChange("analytics")}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+            className={`rounded-lg px-2.5 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:px-4 ${
               activeTab === "analytics"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -68,22 +73,33 @@ export function Header({
           </button>
           <button
             type="button"
+            onClick={() => onTabChange("insights")}
+            className={`rounded-lg px-2.5 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:px-4 ${
+              activeTab === "insights"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Insights
+          </button>
+          <button
+            type="button"
             onClick={() => onTabChange("expenses")}
-            className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:gap-2 lg:px-4 ${
               activeTab === "expenses"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
             Expenses
-            <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-700">
+            <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-xs font-semibold text-slate-700 lg:px-2">
               {totalCount}
             </span>
           </button>
           <button
             type="button"
             onClick={() => onTabChange("recurring")}
-            className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:gap-2 lg:px-4 ${
               activeTab === "recurring"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -91,7 +107,7 @@ export function Header({
           >
             Recurring
             {dueRecurringCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800 lg:px-2">
                 {dueRecurringCount}
               </span>
             )}
@@ -121,24 +137,24 @@ export function Header({
         </div>
       </div>
 
-      {/* Mobile Tab Switcher */}
-      <div className="border-t border-slate-100 px-4 py-2 md:hidden">
-        <div className="grid grid-cols-4 rounded-xl bg-slate-100 p-1">
+      {/* Mobile & Tablet Tab Switcher */}
+      <div className="border-t border-slate-100 px-3 py-2 lg:hidden">
+        <div className="grid grid-cols-5 gap-0.5 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => onTabChange("overview")}
-            className={`rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
+            className={`rounded-lg px-1 py-1.5 text-center text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:text-xs ${
               activeTab === "overview"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600"
             }`}
           >
-            Dashboard
+            Home
           </button>
           <button
             type="button"
             onClick={() => onTabChange("analytics")}
-            className={`rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
+            className={`rounded-lg px-1 py-1.5 text-center text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:text-xs ${
               activeTab === "analytics"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600"
@@ -148,27 +164,39 @@ export function Header({
           </button>
           <button
             type="button"
+            onClick={() => onTabChange("insights")}
+            className={`rounded-lg px-1 py-1.5 text-center text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:text-xs ${
+              activeTab === "insights"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600"
+            }`}
+          >
+            Insights
+          </button>
+          <button
+            type="button"
             onClick={() => onTabChange("expenses")}
-            className={`rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
+            className={`rounded-lg px-1 py-1.5 text-center text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:text-xs ${
               activeTab === "expenses"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600"
             }`}
           >
-            Expenses ({totalCount})
+            Expenses
+            <span className="hidden sm:inline"> ({totalCount})</span>
           </button>
           <button
             type="button"
             onClick={() => onTabChange("recurring")}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-center text-xs font-medium transition sm:text-sm ${
+            className={`inline-flex items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-center text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:text-xs ${
               activeTab === "recurring"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600"
             }`}
           >
-            <span>Recurring</span>
+            <span className="truncate">Recurring</span>
             {dueRecurringCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800">
+              <span className="rounded-full bg-amber-100 px-1 py-0.5 text-[9px] font-semibold leading-none text-amber-800">
                 {dueRecurringCount}
               </span>
             )}

@@ -17,6 +17,7 @@ import {
   type ExportFormat,
 } from "@/lib/export";
 import { formatCurrency } from "@/lib/format";
+import { computeMonthlyInsights } from "@/lib/monthlyInsights";
 import {
   buildExpenseInputFromRecurring,
   detectRecurringPatterns,
@@ -695,6 +696,56 @@ describe("Category Budgets & Recurring Expenses Integration", () => {
     assert.equal(
       detectedAfter.some((c) => c.description === "City Fitness Membership"),
       false
+    );
+  });
+});
+
+describe("Monthly Insights Cross-Module Parity Integration", () => {
+  it("matches computeMonthlyBudgetSummary totalSpentAllCategories and preserves immutability across sample and shared datasets", () => {
+    const budgets: CategoryBudgetMap = {
+      Food: 500,
+      Bills: 400,
+      Transportation: 250,
+    };
+
+    const sharedSnapshot = JSON.stringify(SHARED_EXPENSES);
+    const budgetsSnapshot = JSON.stringify(budgets);
+
+    const insights = computeMonthlyInsights(
+      SHARED_EXPENSES,
+      budgets,
+      REFERENCE_DATE
+    );
+    const budgetSummary = computeMonthlyBudgetSummary(
+      SHARED_EXPENSES,
+      budgets,
+      "2026-12"
+    );
+
+    assert.equal(insights.monthKey, budgetSummary.monthKey);
+    assert.equal(insights.totalSpending, budgetSummary.totalSpentAllCategories);
+    assert.equal(insights.budgetStreak.totalMonthlyBudget, budgetSummary.totalBudget);
+    assert.equal(insights.topCategories.length, 3);
+    assert.equal(JSON.stringify(SHARED_EXPENSES), sharedSnapshot);
+    assert.equal(JSON.stringify(budgets), budgetsSnapshot);
+
+    const sampleExpenses = createSampleExpenses();
+    const sampleRefDate = sampleExpenses[0]?.date ?? REFERENCE_DATE;
+    const sampleMonthKey = sampleRefDate.slice(0, 7);
+    const sampleInsights = computeMonthlyInsights(
+      sampleExpenses,
+      budgets,
+      sampleRefDate
+    );
+    const sampleBudgetSummary = computeMonthlyBudgetSummary(
+      sampleExpenses,
+      budgets,
+      sampleMonthKey
+    );
+
+    assert.equal(
+      sampleInsights.totalSpending,
+      sampleBudgetSummary.totalSpentAllCategories
     );
   });
 });
