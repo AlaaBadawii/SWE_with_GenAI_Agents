@@ -1,6 +1,6 @@
 # Developer Getting Started
 
-This guide covers prerequisites, installation, configuration, scripts, automated testing, verification, and troubleshooting for developing **LedgerFlow** (`exercises/01-expense-tracker`).
+This guide covers prerequisites, installation, configuration, scripts, automated testing, verification, and troubleshooting for developing **LedgerFlow** (`expense-tracker-ai`).
 
 ---
 
@@ -14,10 +14,10 @@ This guide covers prerequisites, installation, configuration, scripts, automated
 
 ## Installation & Running Locally
 
-All application code, tests, and dependencies live inside `exercises/01-expense-tracker`:
+All application code, tests, and dependencies live inside `expense-tracker-ai`:
 
 ```bash
-cd exercises/01-expense-tracker
+cd expense-tracker-ai
 npm install
 ```
 
@@ -86,7 +86,7 @@ LedgerFlow uses **Node.js's built-in test runner** (`node:test` and `node:assert
 Before committing changes, run all automated tests alongside static checks and the production build:
 
 ```bash
-cd exercises/01-expense-tracker
+cd expense-tracker-ai
 npm test && npm run typecheck && npm run lint && npm run build
 ```
 
@@ -135,7 +135,7 @@ npm test && npm run typecheck && npm run lint && npm run build
 | **"Unable to read expenses from localStorage"** or **"Could not save changes to localStorage"** | Browser storage is disabled (e.g., strict privacy mode), corrupted, or exceeds quota. | Enable site storage for `localhost`, or open DevTools -> Application -> Local Storage and inspect/remove `expense-tracker:v1:expenses`. |
 | **Sample data does not reappear after deleting everything** | Clearing all expenses saves `[]`, distinguishing an empty ledger from a first visit (`null`). | Click **Load sample data** in the page footer (or in the Analytics empty state), or delete the `expense-tracker:v1:expenses` key in DevTools and refresh. |
 | **Non-Latin characters are replaced in exported PDF** | [`src/lib/export/pdf.ts`](../../src/lib/export/pdf.ts) uses built-in Type1 Helvetica (`/WinAnsiEncoding`) and falls back to `"[Non-Latin text]"` when pure non-Latin text cannot be transliterated via NFKD. | Use **CSV** or **JSON** (UTF-8) when full Unicode preservation is needed. |
-| **Stale build errors after switching git branches** | Cached `.next` build artifacts or `tsconfig.tsbuildinfo` from another branch. | Remove `.next` and `tsconfig.tsbuildinfo` inside `exercises/01-expense-tracker` and re-run `npm run typecheck && npm run build`. |
+| **Stale build errors after switching git branches** | Cached `.next` build artifacts or `tsconfig.tsbuildinfo` from another branch. | Remove `.next` and `tsconfig.tsbuildinfo` inside `expense-tracker-ai` and re-run `npm run typecheck && npm run build`. |
 
 ---
 

@@ -1,6 +1,6 @@
 # Modular Data Export System Reference
 
-This document details the architecture, public module API, filter validation, filename generation, format serializers (CSV, JSON, and PDF 1.4), UI modal, and extension points of LedgerFlow's client-side data export system (`exercises/01-expense-tracker/src/lib/export/` and `src/components/export/ExportModal.tsx`).
+This document details the architecture, public module API, filter validation, filename generation, format serializers (CSV, JSON, and PDF 1.4), UI modal, and extension points of LedgerFlow's client-side data export system (`expense-tracker-ai/src/lib/export/` and `src/components/export/ExportModal.tsx`).
 
 > For the historical comparative evaluation of earlier prototype branches (`v1`, `v2`, `v3`), see [`code-analysis.md`](../../code-analysis.md).
 

@@ -1,4 +1,4 @@
-# LedgerFlow — Personal Expense Tracker (`01-expense-tracker`)
+# LedgerFlow — Personal Expense Tracker (`expense-tracker-ai`)
 
 **LedgerFlow** is a client-side personal expense tracking web application built with **Next.js 14 (App Router)**, **React 18**, **TypeScript 5**, and **Tailwind CSS 3**. All data is stored locally in the browser via `localStorage`—no backend server or environment variables are required.
 

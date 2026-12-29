@@ -1,8 +1,8 @@
 # LedgerFlow Case Study: Parallel AI-Assisted Development with Git Worktrees
 
-This case study documents how **LedgerFlow** (`exercises/01-expense-tracker`) was extended using parallel AI-assisted development with Git worktrees, grounded directly in repository commit history, diffs, and verified test runs.
+This case study documents how **LedgerFlow** (historically located at `exercises/01-expense-tracker`, later relocated to `expense-tracker-ai`) was extended using parallel AI-assisted development with Git worktrees, grounded directly in repository commit history, diffs, and verified test runs.
 
-It serves as the practical companion to the repository-wide [Parallel AI-Assisted Development with Git Worktrees](../../../../docs/parallel-development-with-git-worktrees.md) guide and builds on the historical export experiments evaluated in [`code-analysis.md`](../../code-analysis.md).
+It serves as the practical companion to the repository-wide [Parallel AI-Assisted Development with Git Worktrees](../../../docs/parallel-development-with-git-worktrees.md) guide and builds on the historical export experiments evaluated in [`code-analysis.md`](../../code-analysis.md).
 
 ---
 
@@ -161,7 +161,7 @@ Executed against `main` in `exercises/01-expense-tracker` via `npm test && npm r
 
 ## Related Documentation
 
-- [Parallel AI-Assisted Development with Git Worktrees](../../../../docs/parallel-development-with-git-worktrees.md) — Reusable engineering guide and improvements over the original course workflow.
+- [Parallel AI-Assisted Development with Git Worktrees](../../../docs/parallel-development-with-git-worktrees.md) — Reusable engineering guide and improvements over the original course workflow.
 - [Comparative Export Branch Analysis (`code-analysis.md`)](../../code-analysis.md) — Detailed technical evaluation of `v1`, `v2`, and `v3`.
 - [Modular Data Export System Reference](./export-system.md) — Architecture and API reference for the shipped export engine.
 - [Analytics Dashboard Reference](./analytics-dashboard.md) — Architecture and calculation reference for the shipped analytics dashboard.

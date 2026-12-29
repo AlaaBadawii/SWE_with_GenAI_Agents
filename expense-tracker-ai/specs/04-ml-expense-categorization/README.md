@@ -6,7 +6,7 @@
 | **Feature Name** | Smart Expense Categorization (Client-Side 2-Tier MVP) |
 | **Specification Revision** | `1.0` |
 | **Status** | `Verified` (2026-12-27) |
-| **Target Project** | `exercises/01-expense-tracker` (LedgerFlow) |
+| **Target Project** | `expense-tracker-ai` (LedgerFlow) |
 | **Baseline Commit** | `767eda8` (`main`) |
 | **Feature Branch** | `feature/ml-expense-categorization` |
 | **Approved Technical Basis** | [`development_plan.txt`](../../development_plan.txt) (Rev 2), [`development_plan_review.md`](../../development_plan_review.md), [`development_plan_verification.md`](../../development_plan_verification.md) (GO) |

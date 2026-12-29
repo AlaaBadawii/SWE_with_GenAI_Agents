@@ -1,14 +1,14 @@
 # LedgerFlow Spec-Driven Development (SDD) Protocol
 
 - **Status**: `Approved` (2026-12-27)
-- **Applies To**: `exercises/01-expense-tracker` only (per [`../AGENTS.md`](../AGENTS.md))
+- **Applies To**: `expense-tracker-ai` only (per [`../AGENTS.md`](../AGENTS.md))
 
 ---
 
 ## 1. Directory Structure & Naming Conventions
 
 ```text
-exercises/01-expense-tracker/specs/
+expense-tracker-ai/specs/
 ├── README.md                  # Index, status overview, and navigation
 ├── vision.md                  # Project vision, scope, non-goals, constraints
 ├── architecture.md            # System boundaries, layers, architectural invariants

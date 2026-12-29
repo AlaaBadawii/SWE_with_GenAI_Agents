@@ -3,7 +3,7 @@
 - **Status**: `Approved` (2026-12-27)
 - **Baseline Commit**: `767eda8`
 
-This roadmap records verified baseline features alongside confirmed planned features for `exercises/01-expense-tracker`.
+This roadmap records verified baseline features alongside confirmed planned features for `expense-tracker-ai`.
 
 ---
 

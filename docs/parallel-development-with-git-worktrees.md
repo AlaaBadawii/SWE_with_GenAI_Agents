@@ -4,7 +4,7 @@ This engineering guide documents a reusable, repository-agnostic workflow for ru
 
 It builds directly on the learning objective of Dr. Jules White's course lesson **"Allowing Claude Code to Work in Parallel with Git Worktrees"**—demonstrating disciplined parallel AI-assisted engineering rather than merely implementing application features—and extends it into a portable, safety-gated workflow powered by standard `SKILL.md` skills.
 
-> For repository-wide engineering governance (`AGENTS.md`), standard vs. optional Spec-Driven Development (SDD) lifecycles, and the full skills catalog, see [Engineering Governance, Agent Skills, and SDD](./engineering-workflow-and-sdd.md). For a concrete end-to-end walkthrough with real commits, merge conflict resolutions, and test results, see the [LedgerFlow Parallel Development Case Study](../exercises/01-expense-tracker/docs/dev/parallel-development-case-study.md).
+> For repository-wide engineering governance (`AGENTS.md`), standard vs. optional Spec-Driven Development (SDD) lifecycles, and the full skills catalog, see [Engineering Governance, Agent Skills, and SDD](./engineering-workflow-and-sdd.md). For a concrete end-to-end walkthrough with real commits, merge conflict resolutions, and test results, see the [LedgerFlow Parallel Development Case Study](../expense-tracker-ai/docs/dev/parallel-development-case-study.md).
 
 ---
 
@@ -186,7 +186,7 @@ This repository packages the parallel workflow—and per-worktree implementation
 
 **Natural-language prompt (Antigravity or Codex):**
 
-> Set up parallel Git worktrees from `main` for two independent features in `exercises/01-expense-tracker`: (1) a modular CSV/JSON/PDF data export system and (2) a comprehensive analytics dashboard. Decompose overlapping files, install dependencies, run baseline checks, and recommend an integration order without implementing the features yet.
+> Set up parallel Git worktrees from `main` for two independent features in `expense-tracker-ai`: (1) a modular CSV/JSON/PDF data export system and (2) a comprehensive analytics dashboard. Decompose overlapping files, install dependencies, run baseline checks, and recommend an integration order without implementing the features yet.
 
 **Slash-command invocation (where supported):**
 
@@ -252,7 +252,7 @@ We explicitly distinguish between **static format compatibility** and **actual r
 - [`AGENTS.md`](../AGENTS.md) — Authoritative repository-wide engineering guidelines.
 - [Engineering Governance, Agent Skills, and SDD](./engineering-workflow-and-sdd.md) — Full governance model, SDD lifecycle, ownership boundaries, and complete skills reference.
 - [Repository README](../README.md) — Repository overview, conventions, and workspace skills index.
-- [LedgerFlow Parallel Development Case Study](../exercises/01-expense-tracker/docs/dev/parallel-development-case-study.md) — Practical case study of the parallel export and analytics implementation in `01-expense-tracker`.
+- [LedgerFlow Parallel Development Case Study](../expense-tracker-ai/docs/dev/parallel-development-case-study.md) — Practical case study of the parallel export and analytics implementation in `expense-tracker-ai`.
 - [`setup-parallel-worktrees` Skill](../.agents/skills/setup-parallel-worktrees/SKILL.md) — Full specification for parallel worktree setup.
 - [`implement-feature` Skill](../.agents/skills/implement-feature/SKILL.md) — Full specification for standard, SDD, and parallel feature implementation.
 - [`integrate-parallel-features` Skill](../.agents/skills/integrate-parallel-features/SKILL.md) — Full specification for safe parallel feature integration.

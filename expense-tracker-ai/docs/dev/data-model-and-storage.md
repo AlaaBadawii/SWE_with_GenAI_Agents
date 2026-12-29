@@ -1,6 +1,6 @@
 # Data Model, Validation, and Storage
 
-This document describes the TypeScript domain types, form validation rules, formatting helpers, and browser `localStorage` persistence contracts used by **LedgerFlow** (`exercises/01-expense-tracker`).
+This document describes the TypeScript domain types, form validation rules, formatting helpers, and browser `localStorage` persistence contracts used by **LedgerFlow** (`expense-tracker-ai`).
 
 ---
 

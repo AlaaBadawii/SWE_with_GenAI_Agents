@@ -1,7 +1,7 @@
 # LedgerFlow SDD Review Gates
 
 - **Status**: `Approved` (2026-12-27)
-- **Applies To**: `exercises/01-expense-tracker`
+- **Applies To**: `expense-tracker-ai`
 
 All four gates below are mandatory checkpoints in the LedgerFlow SDD lifecycle.
 

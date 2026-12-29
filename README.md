@@ -6,7 +6,7 @@ A multi-project learning lab for Dr. Jules White's *Claude Code: Software Engine
 
 ## Repository Organization
 
-Each exercise is self-contained in its own project directory under [`exercises/`](./exercises/), keeping application code, dependencies, tests, documentation, and assets scoped to that project:
+The repository contains a single progressively extended application in [`expense-tracker-ai/`](./expense-tracker-ai/), keeping application code, dependencies, tests, specifications, documentation, and assets self-contained alongside repository-wide governance and skills:
 
 ```text
 .
@@ -22,25 +22,26 @@ Each exercise is self-contained in its own project directory under [`exercises/`
 ├── docs/
 │   ├── engineering-workflow-and-sdd.md             # Governance, skills reference & SDD workflow guide
 │   └── parallel-development-with-git-worktrees.md  # Reusable parallel engineering guide
-├── exercises/
-│   └── 01-expense-tracker/               # LedgerFlow (Next.js 14 personal expense tracker)
-│       ├── README.md                     # Project overview, scripts & doc index
-│       ├── code-analysis.md              # Historical Best-of-N export branch evaluation
-│       ├── docs/
-│       │   ├── assets/                   # UI screenshots
-│       │   ├── dev/                      # Developer guides, references & parallel case study
-│       │   └── user/                     # End-user guides
-│       ├── scripts/                      # Automated test runner helpers
-│       ├── src/                          # Application source code
-│       └── tests/                        # Export unit & cross-module integration tests
+├── expense-tracker-ai/                   # LedgerFlow (Next.js 14 personal expense tracker)
+│   ├── AGENTS.md                         # Project-level SDD governance declaration
+│   ├── README.md                         # Project overview, scripts & doc index
+│   ├── code-analysis.md                  # Historical Best-of-N export branch evaluation
+│   ├── docs/
+│   │   ├── assets/                       # UI screenshots
+│   │   ├── dev/                          # Developer guides, references & parallel case study
+│   │   └── user/                         # End-user guides
+│   ├── scripts/                          # Automated test runner helpers
+│   ├── specs/                            # Project and feature SDD specifications
+│   ├── src/                              # Application source code
+│   └── tests/                            # Unit & cross-module integration tests
 └── README.md                             # Repository overview, governance, workflows & project index
 ```
 
 ### Conventions
 
 - **Engineering governance**: Root [`AGENTS.md`](./AGENTS.md) defines authoritative repository-wide engineering principles, branching/worktree safety, verification gates, and authorization rules for all agents.
-- **Optional project-scoped SDD**: Projects default to standard feature development. Spec-Driven Development (SDD) is opt-in per project via [`initialize-sdd`](./.agents/skills/initialize-sdd/SKILL.md) and a project-level `AGENTS.md`; no existing exercise currently enables SDD.
-- **Project isolation**: Code, `package.json`/dependencies, tests, project documentation (`docs/dev/`, `docs/user/`), and assets (`docs/assets/`) stay inside each exercise folder (`exercises/XX-short-name/`).
+- **Project-scoped SDD**: Projects default to standard feature development. Spec-Driven Development (SDD) is opt-in per project via [`initialize-sdd`](./.agents/skills/initialize-sdd/SKILL.md) and a project-level `AGENTS.md` (enabled for [`expense-tracker-ai/`](./expense-tracker-ai/)).
+- **Project isolation**: Application code, `package.json`/dependencies, tests, specifications (`specs/`), project documentation (`docs/dev/`, `docs/user/`), and assets (`docs/assets/`) stay inside [`expense-tracker-ai/`](./expense-tracker-ai/).
 - **Root documentation**: Reserved for repository-wide overview, conventions, shared engineering workflows (`docs/`), workspace skills, and cross-project navigation.
 - **Workspace skills**: Reusable agent skills live under [`.agents/skills/`](./.agents/skills/) using standard `SKILL.md` files with YAML frontmatter (all 6 skills runtime-verified in Antigravity; statically formatted for Codex compatibility).
 - **Preserved independent branches**: Independent Best-of-N export implementations (`feature-data-export-v1`, `feature-data-export-v2`, `feature-data-export-v3`) and the hybrid exploration (`feature-data-export-hybrid`) are preserved as standalone Git branches alongside `main`.
@@ -57,7 +58,7 @@ All agent-assisted work in this repository is governed by [`AGENTS.md`](./AGENTS
 
 - **Engineering Governance & SDD Guide**: [Engineering Governance, Agent Skills, and SDD](./docs/engineering-workflow-and-sdd.md) — `AGENTS.md` responsibilities, standard vs. SDD comparison, complete SDD lifecycle, specification ownership/approval boundaries, parallel integration, full skills reference, and runtime compatibility.
 - **Parallel Development Guide**: [Parallel AI-Assisted Development with Git Worktrees](./docs/parallel-development-with-git-worktrees.md) — Worktree fundamentals, runtime/conflict caveats, skill usage examples, compatibility verification, and enhancements over the original course workflow.
-- **Practical Case Study**: [LedgerFlow Parallel Development Case Study](./exercises/01-expense-tracker/docs/dev/parallel-development-case-study.md) — Actual branches, worktrees, conflict resolutions, preserved `v1`/`v2`/`v3` experiments, and 46-test verification results from Exercise 01.
+- **Practical Case Study**: [LedgerFlow Parallel Development Case Study](./expense-tracker-ai/docs/dev/parallel-development-case-study.md) — Actual branches, worktrees, conflict resolutions, preserved `v1`/`v2`/`v3` experiments, and 46-test verification results from the initial parallel export/analytics exercise.
 
 ---
 
@@ -78,29 +79,29 @@ Six reusable skills are currently implemented under `.agents/skills/<skill-name>
 
 ---
 
-## Exercises & Projects
+## Application
 
-| Exercise | Project | Stack | Entry Point & Docs |
+| Directory | Project | Stack | Entry Point & Docs |
 | :--- | :--- | :--- | :--- |
-| `01` | **LedgerFlow** — Personal Expense Tracker | Next.js 14 (App Router), React 18, TypeScript 5, Tailwind CSS 3, `localStorage`, Node `node:test` | [README](./exercises/01-expense-tracker/README.md) · [Developer Docs](./exercises/01-expense-tracker/docs/dev/getting-started.md) · [Parallel Case Study](./exercises/01-expense-tracker/docs/dev/parallel-development-case-study.md) · [User Guide](./exercises/01-expense-tracker/docs/user/getting-started.md) · [Export Analysis](./exercises/01-expense-tracker/code-analysis.md) |
+| `expense-tracker-ai/` | **LedgerFlow** — Personal Expense Tracker | Next.js 14 (App Router), React 18, TypeScript 5, Tailwind CSS 3, `localStorage`, Node `node:test` | [README](./expense-tracker-ai/README.md) · [Developer Docs](./expense-tracker-ai/docs/dev/getting-started.md) · [Parallel Case Study](./expense-tracker-ai/docs/dev/parallel-development-case-study.md) · [User Guide](./expense-tracker-ai/docs/user/getting-started.md) · [Export Analysis](./expense-tracker-ai/code-analysis.md) |
 
 ---
 
-## Running an Exercise
+## Running the Application
 
-Navigate into the exercise directory and follow its local `README.md`. For example, to run and verify `01-expense-tracker`:
+Navigate into `expense-tracker-ai/` and follow its local `README.md`:
 
 ```bash
-cd exercises/01-expense-tracker
+cd expense-tracker-ai
 npm install
 npm run dev
 ```
 
-To run the full automated verification suite (46 tests, typecheck, lint, and production build):
+To run the full automated verification suite (unit/integration tests, typecheck, lint, and production build):
 
 ```bash
-cd exercises/01-expense-tracker
+cd expense-tracker-ai
 npm test && npm run typecheck && npm run lint && npm run build
 ```
 
-See [`exercises/01-expense-tracker/README.md`](./exercises/01-expense-tracker/README.md) and [`exercises/01-expense-tracker/docs/dev/getting-started.md`](./exercises/01-expense-tracker/docs/dev/getting-started.md) for full scripts, testing architecture, and troubleshooting.
+See [`expense-tracker-ai/README.md`](./expense-tracker-ai/README.md) and [`expense-tracker-ai/docs/dev/getting-started.md`](./expense-tracker-ai/docs/dev/getting-started.md) for full scripts, testing architecture, and troubleshooting.

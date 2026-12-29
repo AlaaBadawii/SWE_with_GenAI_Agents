@@ -1,6 +1,6 @@
 # Analytics Dashboard Reference
 
-This document describes the architecture, pure calculation engine, date-window logic, trend bucketing, period comparison semantics, rule-based insights generator, and React UI components of LedgerFlow's **Analytics Dashboard** (`exercises/01-expense-tracker/src/lib/analytics/`, `src/types/analytics.ts`, and `src/components/analytics/`).
+This document describes the architecture, pure calculation engine, date-window logic, trend bucketing, period comparison semantics, rule-based insights generator, and React UI components of LedgerFlow's **Analytics Dashboard** (`expense-tracker-ai/src/lib/analytics/`, `src/types/analytics.ts`, and `src/components/analytics/`).
 
 ---
 

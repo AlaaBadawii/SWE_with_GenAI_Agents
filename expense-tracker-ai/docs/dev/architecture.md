@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**LedgerFlow** (`exercises/01-expense-tracker`) is a client-side personal expense tracking application built with **Next.js 14 (App Router)**, **React 18**, **TypeScript 5**, and **Tailwind CSS 3**. It runs entirely in the browser with no backend API or external database—all expense records are stored locally in `localStorage`.
+**LedgerFlow** (`expense-tracker-ai`) is a client-side personal expense tracking application built with **Next.js 14 (App Router)**, **React 18**, **TypeScript 5**, and **Tailwind CSS 3**. It runs entirely in the browser with no backend API or external database—all expense records are stored locally in `localStorage`.
 
 ---
 
@@ -138,10 +138,10 @@ LedgerFlow avoids external state libraries by keeping shared expense persistence
 
 ---
 
-## Directory Structure (`exercises/01-expense-tracker/`)
+## Directory Structure (`expense-tracker-ai/`)
 
 ```text
-exercises/01-expense-tracker/
+expense-tracker-ai/
 ├── README.md                              # Project overview, scripts, and doc index
 ├── code-analysis.md                       # Historical Best-of-N comparative export branch evaluation
 ├── docs/

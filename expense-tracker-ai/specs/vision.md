@@ -2,7 +2,7 @@
 
 - **Status**: `Approved` (2026-12-27)
 - **Baseline Commit**: `767eda8`
-- **Target Project**: `exercises/01-expense-tracker`
+- **Target Project**: `expense-tracker-ai`
 
 ---
 

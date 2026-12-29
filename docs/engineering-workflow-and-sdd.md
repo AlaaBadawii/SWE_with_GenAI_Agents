@@ -22,7 +22,7 @@ This guide documents the repository-wide engineering governance model defined in
 
 ### Root vs. Project-Scoped Governance
 
-Because this repository hosts multiple independent exercises under [`exercises/`](../exercises/):
+Because this repository separates repository-wide governance from application directories (such as [`expense-tracker-ai/`](../expense-tracker-ai/)):
 
 - **Root [`AGENTS.md`](../AGENTS.md)** applies repository-wide to every project and skill.
 - **Project-level `AGENTS.md`** (created or updated by [`initialize-sdd`](../.agents/skills/initialize-sdd/SKILL.md) when a specific project adopts SDD) scopes SDD adoption to that target project only. It declares the project's `specs/` location, references the authoritative SDD protocol without duplicating it, and leaves unrelated exercises on the standard workflow.
@@ -35,7 +35,7 @@ Both workflows obey [`AGENTS.md`](../AGENTS.md) engineering, branching, testing,
 
 | Dimension | Standard Feature Development | Spec-Driven Development (SDD) |
 | :--- | :--- | :--- |
-| **When to use** | Default for projects without SDD (including [`exercises/01-expense-tracker`](../exercises/01-expense-tracker/)). Best for rapid iteration, exploratory prototypes, or smaller scoped tasks. | Optional, project-scoped methodology for projects that explicitly adopt SDD via [`initialize-sdd`](../.agents/skills/initialize-sdd/SKILL.md). Best for multi-feature systems requiring strict contract governance and traceability. |
+| **When to use** | Default for projects without SDD. Best for rapid iteration, exploratory prototypes, or smaller scoped tasks. | Optional, project-scoped methodology for projects that explicitly adopt SDD via [`initialize-sdd`](../.agents/skills/initialize-sdd/SKILL.md) (such as [`expense-tracker-ai`](../expense-tracker-ai/)). Best for multi-feature systems requiring strict contract governance and traceability. |
 | **Source of truth** | User prompt, conversation context, existing codebase, and acceptance criteria established before coding. | Approved project specifications (`specs/vision.md`, `architecture.md`, `contracts.md`, `roadmap.md`) and the approved feature specification directory. |
 | **Pre-implementation gate** | Understand requirements, define acceptance criteria, prepare a concise plan, and proceed when clear. | A reviewed and **human-approved** feature specification must exist before [`implement-feature`](../.agents/skills/implement-feature/SKILL.md) may modify code. |
 | **Specification artifacts** | None required beyond standard project docs (`docs/dev/`, `docs/user/`). | Structured `specs/` directory with project-level governance files and per-feature specification directories. |
@@ -47,7 +47,7 @@ Both workflows obey [`AGENTS.md`](../AGENTS.md) engineering, branching, testing,
 [`implement-feature`](../.agents/skills/implement-feature/SKILL.md) determines whether SDD is active by inspecting repository and project instructions, the project's `specs/` directory, existing specification conventions, and documented workflows. It explicitly does **not** assume a project uses SDD merely because a folder named `specs/` exists.
 
 > [!NOTE]
-> **Current repository state**: SDD is optional and project-scoped. No exercise currently in this repository (including LedgerFlow in [`exercises/01-expense-tracker`](../exercises/01-expense-tracker/)) has SDD enabled.
+> **Current repository state**: SDD is optional and project-scoped. LedgerFlow in [`expense-tracker-ai`](../expense-tracker-ai/) adopts SDD via [`expense-tracker-ai/AGENTS.md`](../expense-tracker-ai/AGENTS.md) and [`expense-tracker-ai/specs/`](../expense-tracker-ai/specs/README.md).
 
 ---
 
@@ -214,7 +214,7 @@ All currently implemented skills live under [`.agents/skills/<skill-name>/SKILL.
 - **Outputs**: Project-level `specs/` infrastructure (`README.md`, `vision.md`, `architecture.md`, `roadmap.md`, `contracts.md`, `sdd-protocol.md`, `review-gates.md`), target project `AGENTS.md` SDD declaration, and a review-readiness report (`GO` / `NO-GO` for review).
 - **Key constraints**: Never modifies application source code or tests; never generates individual feature specs; never overwrites existing SDD infrastructure without explicit request; never approves its own specs; never merges or pushes without authorization.
 - **Usage example**:
-  > Initialize Spec-Driven Development for `exercises/02-task-manager`: define the vision, architecture, shared contracts, feature roadmap, SDD protocol, and review gates, and connect the project's `AGENTS.md` on a dedicated branch without modifying code.
+  > Initialize Spec-Driven Development for `task-manager`: define the vision, architecture, shared contracts, feature roadmap, SDD protocol, and review gates, and connect the project's `AGENTS.md` on a dedicated branch without modifying code.
 
 #### 2. `specify-feature`
 - **File**: [`.agents/skills/specify-feature/SKILL.md`](../.agents/skills/specify-feature/SKILL.md)
@@ -222,7 +222,7 @@ All currently implemented skills live under [`.agents/skills/<skill-name>/SKILL.
 - **Outputs**: Feature specification directory inside the project's `specs/` directory (marked `Draft` or `Pending review`) plus a structured review-readiness report (`GO` / `NO-GO` for review).
 - **Key constraints**: Requires existing SDD infrastructure (stops and recommends `initialize-sdd` otherwise); never modifies source code or tests; never overwrites existing specs without explicit revision request; never modifies shared contracts without authorization; never self-approves or starts implementation.
 - **Usage example**:
-  > Use `specify-feature` to create the feature specification for the next feature on `exercises/02-task-manager`'s roadmap, including requirements, contracts, edge cases, measurable acceptance criteria, and verification strategy, and stop for my review.
+  > Use `specify-feature` to create the feature specification for the next feature on `task-manager`'s roadmap, including requirements, contracts, edge cases, measurable acceptance criteria, and verification strategy, and stop for my review.
 
 #### 3. `implement-feature`
 - **File**: [`.agents/skills/implement-feature/SKILL.md`](../.agents/skills/implement-feature/SKILL.md)
@@ -230,7 +230,7 @@ All currently implemented skills live under [`.agents/skills/<skill-name>/SKILL.
 - **Outputs**: Incremental implementation, unit/integration tests, affected usage/developer documentation updates, verified check results, and a structured completion report with a `GO` / `NO-GO` readiness verdict.
 - **Key constraints**: Never implements directly on `main`; never bypasses an active SDD workflow; stops if an SDD feature spec is missing, incomplete, unapproved, or defective; never creates or modifies feature specifications; never modifies other worktrees; never weakens tests or fabricates verification results; never merges or pushes without authorization.
 - **Usage example**:
-  > Implement the approved `01-auth-session` feature in `exercises/02-task-manager` following its specification, add unit and integration tests, run all verification checks, and report specification conformance and readiness without merging to `main`.
+  > Implement the approved `01-auth-session` feature in `task-manager` following its specification, add unit and integration tests, run all verification checks, and report specification conformance and readiness without merging to `main`.
 
 #### 4. `setup-parallel-worktrees`
 - **File**: [`.agents/skills/setup-parallel-worktrees/SKILL.md`](../.agents/skills/setup-parallel-worktrees/SKILL.md)
@@ -254,7 +254,7 @@ All currently implemented skills live under [`.agents/skills/<skill-name>/SKILL.
 - **Outputs**: Grounded project docs, paired developer (`docs/dev/`) and user (`docs/user/`) feature guides, targeted documentation updates, or a read-only audit report categorized by severity.
 - **Key constraints**: Grounded strictly in verified code, schemas, tests, and specs; never invents features or guarantees; never modifies application source code or configuration; never modifies authoritative SDD specifications unless the user separately authorizes specification revision under the project's SDD protocol; in `audit` mode makes zero file modifications; in `update` mode reports missing documents without creating them unless instructed otherwise.
 - **Usage example**:
-  > Run `document audit` on `exercises/01-expense-tracker` to verify accuracy, link integrity, and consistency across `docs/dev/` and `docs/user/` without modifying any files.
+  > Run `document audit` on `expense-tracker-ai` to verify accuracy, link integrity, and consistency across `docs/dev/` and `docs/user/` without modifying any files.
 
 ### Implemented vs. Planned / Unimplemented Skills
 
@@ -281,4 +281,4 @@ This repository explicitly distinguishes **runtime-verified compatibility** from
 - [`AGENTS.md`](../AGENTS.md) — Authoritative repository-wide engineering guidelines.
 - [Repository README](../README.md) — Repository layout, conventions, skills overview, and project index.
 - [Parallel AI-Assisted Development with Git Worktrees](./parallel-development-with-git-worktrees.md) — Worktree fundamentals, runtime/conflict caveats, and parallel workflow guide.
-- [LedgerFlow Parallel Development Case Study](../exercises/01-expense-tracker/docs/dev/parallel-development-case-study.md) — Historical end-to-end case study from Exercise 01.
+- [LedgerFlow Parallel Development Case Study](../expense-tracker-ai/docs/dev/parallel-development-case-study.md) — Historical end-to-end case study from Exercise 01.

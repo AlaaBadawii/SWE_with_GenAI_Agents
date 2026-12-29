@@ -1,11 +1,11 @@
 # LedgerFlow Specification Index (`specs/`)
 
-- **Project**: LedgerFlow Personal Expense Tracker (`exercises/01-expense-tracker`)
+- **Project**: LedgerFlow Personal Expense Tracker (`expense-tracker-ai`)
 - **Project Spec Baseline Status**: `Approved` (2026-12-27, explicit human approval)
 - **Baseline Commit**: `767eda8` (`main`); updated on final repository integration (`integration/final-budgets-recurring-ml`)
 - **Working Branch**: `main` (integrated)
 
-This directory is the authoritative Spec-Driven Development (SDD) specification home for LedgerFlow, governed by [`AGENTS.md`](../AGENTS.md) and root [`AGENTS.md`](../../../AGENTS.md).
+This directory is the authoritative Spec-Driven Development (SDD) specification home for LedgerFlow, governed by [`AGENTS.md`](../AGENTS.md) and root [`AGENTS.md`](../../AGENTS.md).
 
 ---
 
