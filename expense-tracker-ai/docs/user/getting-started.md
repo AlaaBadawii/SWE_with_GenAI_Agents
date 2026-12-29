@@ -21,9 +21,10 @@ When you open LedgerFlow for the first time, it automatically loads **15 sample 
 
 At the top of the screen, the header provides quick access to every primary view and action:
 
-- **Dashboard / Analytics / Expenses / Recurring tabs**:
+- **Dashboard / Analytics / Insights / Expenses / Recurring tabs**:
   - **Dashboard** displays your 4 overview summary KPI cards, your **Monthly Budgets** card, both overview spending charts, and the filterable Transactions list below.
   - **Analytics** opens the dedicated **Spending Analytics** workspace with date-range presets, multi-category filters, adaptive spending-over-time charts, period-over-period comparisons, highest-spending category rankings, and automated spending insights. See [Using the Analytics Dashboard](./analytics-dashboard.md).
+  - **Insights** opens the focused **Monthly Insights** view for the current calendar month, showing an interactive **Spending** donut chart (hover or use `Tab` across chart segments to inspect every active category, including those outside the Top 3), your **Top 3** spending categories with color-coded accent bars (click any row or press `Enter` on a focused slice to filter Expenses), and a dashed-border **Budget Streak** card counting consecutive days in the current month where your daily spending stayed at or below your prorated daily budget (`total monthly budget ÷ days in month`).
   - **Expenses** (with a live badge showing your total expense count) hides the summary cards and charts so you can focus directly on searching, filtering, editing, and reviewing all transactions.
   - **Recurring** (with an amber due-count badge when scheduled payments are due) manages repeating bills and subscriptions, one-click occurrence logging, and automatic repeating-pattern detection. See [Category Budgets & Recurring Expenses](./budgets-and-recurring.md).
 - **Export**: Opens the **Export Expenses** modal to configure and download CSV, JSON, or PDF files. See [Exporting Data & Reports](./exporting-data.md).

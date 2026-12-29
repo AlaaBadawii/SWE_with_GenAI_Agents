@@ -34,6 +34,7 @@ Feature specifications live in numbered subdirectories under `specs/NN-<feature-
 | `04-ml-expense-categorization` | [`04-ml-expense-categorization/`](./04-ml-expense-categorization/README.md) | `Verified` (Rev 1.0, integrated on `main`) | Client-side 2-tier smart categorization MVP |
 | `05-category-budgets` | Integrated from parallel feature branch (`feature/category-budgets`, documented in `docs/`) | `Verified` (Integrated) | Monthly per-category spending limits (`expense-tracker:v1:budgets`), progress card, settings modal |
 | `06-recurring-expenses` | Integrated from parallel feature branch (`feature/recurring-expenses`, documented in `docs/`) | `Verified` (Integrated) | Recurring payment rules (`expense-tracker:v1:recurring`), one-click logging, repeating-pattern detection |
+| `07-monthly-insights` | [`07-monthly-insights/`](./07-monthly-insights/README.md) | `Verified` (Rev 1.1, integrated on `main`) | Dedicated `Insights` tab (`MonthlyInsights`): Spending donut chart, Top 3 accent-bar list, dashed Budget Streak card |
 
 ---
 

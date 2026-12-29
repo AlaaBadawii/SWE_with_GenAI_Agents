@@ -37,7 +37,7 @@ flowchart TB
     end
 
     subgraph CoreUI["Overview & CRUD Components (src/components/)"]
-        Header["Header.tsx<br/>4-Tab Nav, Due Badge, Export & Add CTAs"]
+        Header["Header.tsx<br/>5-Tab Nav, Due Badge, Export & Add CTAs"]
         Cards["SummaryCards.tsx<br/>4 Overview KPI Cards"]
         BudgetsUI["budgets/<br/>CategoryBudgetsCard & BudgetSettingsModal"]
         Charts["SpendingCharts.tsx<br/>6-Month Bar + Category Donut SVG"]
@@ -56,6 +56,11 @@ flowchart TB
     subgraph AnalyticsSystem["Comprehensive Analytics Dashboard"]
         AnalyticsUI["src/components/analytics/<br/>AnalyticsDashboard + 7 Subcomponents"]
         AnalyticsLib["src/lib/analytics/<br/>dateUtils, calculations, insights"]
+    end
+
+    subgraph InsightsSystem["Monthly Insights Dashboard"]
+        InsightsUI["src/components/insights/MonthlyInsights.tsx<br/>Donut, Top 3 Accent Bars & Budget Streak"]
+        InsightsLib["src/lib/monthlyInsights.ts<br/>Clock-Free Cent-Exact Insights & Streak Engine"]
     end
 
     subgraph ExportSystem["Modular Data Export System"]
@@ -88,12 +93,14 @@ flowchart TB
     Page --> RecPanel
     Page --> RecModal
     Page --> AnalyticsUI
+    Page --> InsightsUI
     Page --> ExportUI
 
     BudgetsUI --> BudgetLib
     RecPanel --> RecurringLib
     RecModal --> RecurringLib
     AnalyticsUI --> AnalyticsLib
+    InsightsUI --> InsightsLib
     ExportUI --> ExportLib
 ```
 
@@ -105,9 +112,10 @@ flowchart TB
 - **Single Page Application Shell** ([`src/app/page.tsx`](../../src/app/page.tsx)): Marked `"use client"`, statically prerendered by `next build` (`/`), and hydrated in the browser.
 - **SSR-Safe Hydration**:
   - `useExpenses` starts with `isLoading = true` and `expenses = []`, rendering `DashboardSkeleton` until `useEffect` reads `localStorage` on the client, preventing React hydration mismatches.
-- **Navigation**: Client-side four-tab switcher (`ActiveTab = "overview" | "analytics" | "expenses" | "recurring"`) managed by `activeTab` state in `HomePage` and rendered in [`Header.tsx`](../../src/components/Header.tsx) (top pill switcher on desktop, 4-column bar on mobile):
+- **Navigation**: Client-side five-tab switcher (`ActiveTab = "overview" | "analytics" | "insights" | "expenses" | "recurring"`) managed by `activeTab` state in `HomePage` and rendered in [`Header.tsx`](../../src/components/Header.tsx) (top pill switcher on desktop `lg:flex`, 5-column bar on tablet/mobile `lg:hidden`):
   - **`overview` (Dashboard)**: Renders `SummaryCards`, `CategoryBudgetsCard` (current month), `SpendingCharts`, and the filterable Transactions section (`ExpenseFiltersBar` + `ExpenseList`).
   - **`analytics` (Analytics)**: Renders [`AnalyticsDashboard`](../../src/components/analytics/AnalyticsDashboard.tsx) in full-width focus (hiding the overview cards and transaction table) with dedicated period/category filters, KPIs, adaptive trend chart, category distribution, period comparison, ranked category leaders, and automated spending insights.
+  - **`insights` (Insights)**: Renders [`MonthlyInsights`](../../src/components/insights/MonthlyInsights.tsx) backed by [`src/lib/monthlyInsights.ts`](../../src/lib/monthlyInsights.ts) and [`src/types/monthlyInsights.ts`](../../src/types/monthlyInsights.ts), displaying the current-month Spending SVG donut chart (with `role="group"` keyboard-focusable segments for all active categories), Top 3 categories with vertical accent bars, and dashed-border Budget Streak card with hatched progress pill.
   - **`expenses` (Expenses)**: Displays the live total expense badge and renders only the filterable Transactions section (`All Expenses`).
   - **`recurring` (Recurring)**: Displays an amber due-count badge whenever `dueRecurringCount > 0` and renders [`RecurringExpensesPanel`](../../src/components/recurring/RecurringExpensesPanel.tsx) in full-width focus (hiding the overview cards and Transactions table) with estimated monthly/annual commitment KPIs, active/due/paused rules, one-click occurrence logging, and detected repeating-expense suggestions.
 
@@ -158,6 +166,7 @@ expense-tracker-ai/
 │   ├── recurring.test.ts                  # Unit tests for recurring cadence, storage, summary, and detector (13 tests)
 │   ├── export.test.ts                     # Unit tests for modular export system (24 tests)
 │   ├── categorization.test.ts             # Smart categorization unit, security, unlearning & ablation tests (20 tests)
+│   ├── monthly-insights.test.ts           # Monthly insights & prorated daily budget streak unit tests (14 tests)
 │   ├── bench-categorization.ts            # Non-gating prequential ablation & latency benchmark script
 │   ├── fixtures/                          # Strictly disjoint dev & frozen holdout evaluation corpora
 │   └── integration.test.ts                # Cross-module analytics, export, categorization, budgets & recurring tests (11 tests)
